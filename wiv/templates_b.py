@@ -378,3 +378,103 @@ def _button(s, c):
 T.SHOTS.update(split=shot_split, quiet=shot_quiet, map=shot_map, cutout=shot_cutout, title=shot_title, endcard=shot_endcard)
 T.LAYERS.update(outline=layer_outline, ticks=layer_ticks, grid=layer_grid, slash=layer_slash, route=layer_route,
                 sweep=layer_sweep, marker=layer_marker, typed=layer_typed, image=layer_image)
+
+
+# ================================================================== SIM-binding video effects (Dec 2026)
+def _at_xy(L, cx, dx=960, dy=540):
+    if "at_pt" in L:
+        (x, y), = _pts({"pts": [L["at_pt"]], "px": L.get("px")}, cx)
+        return x, y
+    return L.get("x", dx), L.get("y", dy)
+
+
+def layer_otp(img, L, t, cx):
+    """SMS / OTP notification bubble that drops in and types its code.
+    at_pt [u,v] (on the phone screen) or x/y px, code "482916", sender "VERIFY", line "Your code is", w (px, 560),
+    at, done (anchor: green tick + 'VERIFIED'), until"""
+    ta, tb = cx.R(L.get("at"), cx.t0 + 0.2), cx.R(L.get("until"), None)
+    if t < ta:
+        return
+    x, y = _at_xy(L, cx)
+    w = L.get("w", 560)
+    k_in = min(1.0, spring(t, ta, 10, 16))
+    fade = T._fade(t, ta, tb, 0.3) if tb else 1.0
+    acc = col(L.get("color", "accent"))
+    code = str(L.get("code", "482916"))
+    n = int(clamp((t - ta - 0.35) * L.get("rate", 14), 0, len(code)))
+    shown = " ".join(code[:n] + "\u2022" * (len(code) - n))
+    top = K.text(L.get("sender", "VERIFY"), "small", 28, acc, track=4)
+    ln = K.text(L.get("line", "Your verification code is"), "small", 30, col("text"))
+    cd = K.text(shown, "number", 76, (255, 255, 255), track=6)
+    h = 70 + ln.height + cd.height
+    bub = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(bub)
+    d.rounded_rectangle([0, 0, w - 1, h - 1], 34, fill=(14, 24, 28, 232), outline=acc + (200,), width=3)
+    d.ellipse([28, 30, 52, 54], fill=acc + (255,))
+    bub.alpha_composite(top, (62, 8))
+    bub.alpha_composite(ln, (34, 46))
+    bub.alpha_composite(cd, ((w - cd.width) // 2, 46 + ln.height - 14))
+    td = cx.R(L.get("done"), None)
+    if td is not None and t >= td:
+        q = eo(prog(t, td, 0.3))
+        dd = ImageDraw.Draw(bub)
+        cxx, cyy, r = w - 56, 42, 22
+        dd.ellipse([cxx - r, cyy - r, cxx + r, cyy + r], fill=(46, 204, 113, int(255 * q)))
+        dd.line([(cxx - 10, cyy), (cxx - 2, cyy + 9), (cxx + 12, cyy - 9)], fill=(255, 255, 255, int(255 * q)), width=5)
+        if ta not in cx.hits and L.get("shake_done"):
+            cx.hits.append(td)
+    spr = K.shadow(bub, 22, (0, 14), 0.6)
+    K.put(img, spr, x, y - 60 * (1 - k_in), lerp(0.85, 1.0, k_in) * L.get("scale", 1.0), min(1, k_in) * fade)
+
+
+def _sim_icon(c, cross_p, w=220):
+    h = int(w * 1.32)
+    cut = int(w * 0.28)
+    im = Image.new("RGBA", (w + 20, h + 20), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    o = 10
+    body = [(o, o), (o + w - cut, o), (o + w, o + cut), (o + w, o + h), (o, o + h)]
+    d.polygon(body, fill=(16, 30, 34, 225))
+    d.line(body + [body[0]], fill=c + (255,), width=7, joint="curve")
+    gx0, gy0, gx1, gy1 = o + w * .22, o + h * .38, o + w * .78, o + h * .80
+    d.rounded_rectangle([gx0, gy0, gx1, gy1], 14, fill=(214, 178, 92, 255))
+    gw, gh = gx1 - gx0, gy1 - gy0
+    for fx in (1 / 3, 2 / 3):
+        d.line([(gx0 + gw * fx, gy0), (gx0 + gw * fx, gy1)], fill=(120, 92, 40, 255), width=4)
+    for fy in (1 / 3, 2 / 3):
+        d.line([(gx0, gy0 + gh * fy), (gx1, gy0 + gh * fy)], fill=(120, 92, 40, 255), width=4)
+    if cross_p > 0:
+        rc = col("loss")
+        a0, a1 = (o - 6, o + h + 6), (o + w + 6, o - 6)
+        d.line([a0, (lerp(a0[0], a1[0], cross_p), lerp(a0[1], a1[1], cross_p))], fill=rc + (255,), width=16)
+    return K.shadow(im, 18, (0, 12), 0.6)
+
+
+def layer_sim(img, L, t, cx):
+    """SIM-card icon that springs in (optionally sliding out sideways like a tray: slide [dx,dy] px),
+    then a red strike at `cross` + status label (`label`, `cross_label`).  at_pt or x/y, w, at, until"""
+    ta, tb = cx.R(L.get("at"), cx.t0 + 0.2), cx.R(L.get("until"), None)
+    if t < ta:
+        return
+    x, y = _at_xy(L, cx)
+    k_in = min(1.0, spring(t, ta, 9, 15))
+    sl = L.get("slide")
+    if sl:
+        e = eo(prog(t, ta, 0.55))
+        x, y = x + sl[0] * e, y + sl[1] * e
+    tc = cx.R(L.get("cross"), None)
+    cp = eo(prog(t, tc, 0.22)) if tc is not None else 0
+    if tc is not None and t >= tc and tc not in cx.hits:
+        cx.hits.append(tc)
+    fade = T._fade(t, ta, tb, 0.3) if tb else 1.0
+    c = col(L.get("color", "accent"))
+    spr = _sim_icon(c, cp, L.get("w", 220))
+    K.put(img, spr, x, y, lerp(0.7, 1.0, k_in) * L.get("scale", 1.0), min(1, k_in) * fade, rot=L.get("rot", 0))
+    lab = L.get("cross_label") if (tc is not None and t >= tc) else L.get("label")
+    if lab:
+        lc = col("loss") if (tc is not None and t >= tc) else c
+        b = K.box(lab, "label", 40, lc, 18, 8, 200, 4)
+        K.put(img, b, x, y + L.get("w", 220) * 0.85, 1, min(1, k_in) * fade)
+
+
+T.LAYERS.update(otp=layer_otp, sim=layer_sim)

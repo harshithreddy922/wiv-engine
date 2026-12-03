@@ -61,6 +61,8 @@ mix: {gap: 11.5, fx_offset: 3}
 | sweep | at, dur | light shine across the frame |
 | typed | text, x, y, size, rate, font | typewriter line |
 | image | img (sprite / NN_cut) or card: true (+label, w), x, y, h, rot | pop an image in |
+| otp | at_pt [u,v] or x/y, code, sender, line, w, at, done (green tick), until, scale | SMS/OTP bubble drops in, types the code |
+| sim | at_pt or x/y, w, at, slide [dx,dy], cross (anchor: red strike), label, cross_label, until, rot | SIM-card icon; tray-style slide; strike = no SIM |
 
 ## music:
 ```yaml

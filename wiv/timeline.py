@@ -49,7 +49,7 @@ def resolve(a, words, shot=None, lead=LEAD_LAYER):
         pass
     if s.startswith("+") or s.startswith("-"):
         return (shot[0] if shot else 0.0) + float(s)
-    if s.startswith("end"):
+    if re.match(r"^end([+\-]|$)", s):
         off = float(s[3:]) if len(s) > 3 else 0.0
         return (shot[1] if shot else words.end()) + off
     m = _RX.match(s)
@@ -69,7 +69,7 @@ def check_repeats(words, anchors):
         if not isinstance(a, str):
             continue
         m = _RX.match(a.strip())
-        if not m or a.strip()[0] in "+-" or a.startswith("end"):
+        if not m or a.strip()[0] in "+-" or re.match(r"^end([+\-]|$)", a.strip()):
             continue
         w0 = m.group("w").strip().split()[0].lower()
         if w0 in seen:
