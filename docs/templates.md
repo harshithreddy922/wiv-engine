@@ -1,0 +1,79 @@
+# part.yaml cheat sheet (Worth It with Harshith engine)
+
+All positions are 1920x1080 layout px. On-image layers use IMAGE fractions [u, v] (0..1 of the shot's photo) and follow the push/pan; add `px: true` to use layout px.
+Anchors (`at`, `until`, `from`): `3.2` s | `word` | `word#2` | `el nino` | `word+0.3` | `word.end` | `+0.5` (from shot start) | `end-0.4` (from shot end). Word anchors on layers get a 0.12 s lead, shot cuts 0.05 s.
+
+```yaml
+voice: voice.mp3
+duration: 41.1                 # optional (default = voice length)
+theme:                         # NEW look per video. Never black + gold.
+  accent: "#F09230"            # caption keyword / outlines
+  accent2: "#FFD640"           # pops, VS, subscribe
+  text: "#F0E6D0"              # small lines (cream)
+  loss: "#E0402F"              # red = loss/danger only
+  band: 0.65                   # caption shadow band opacity
+  font_caption: cinzel         # roles: caption, small, label, number, punch
+  font_small: cormorant
+  fonts: {mono: "ofl/ibmplexmono/IBMPlexMono-Bold.ttf"}   # any Google Fonts path, downloaded on demand
+  grade: {contrast: 0.18, sat: 0.88, shadows: [0, .02, .05], highs: [.03, .01, -.02], lift: 0.02}   # ONE film grade, all images
+  desk: 6                      # image used as the desk for doc shots (else procedural wood)
+  vignette: 0.75
+  grain: 0.03
+hits: [greedy]                 # extra shake hits
+shots:
+  - {type: photo, img: 1, ...}  # first shot starts at 0; others need `at`
+  - {type: doc, at: read, tr: whip, ...}
+music: {...}                   # see bottom
+mix: {gap: 11.5, fx_offset: 3}
+```
+
+## Shots (`tr:` = transition INTO the shot: cut | whip | flash | fade | dip | xfade | ink)
+| type | fields | example |
+|---|---|---|
+| photo | img, zoom [a,b], focus [[x,y],[x,y]] (image fractions, pan), grade (film/dark/mono/none), dim, bloom, desat (true or anchor) | `{type: photo, img: 4, zoom: [1.0, 1.15], focus: [[.5,.6],[.5,.4]]}` |
+| doc | img (page/PDF render), hl [[x0,y0,x1,y1, at, dur?]] page fractions, side right/left/bottom, rot, width, zoom, focus, hl_color | `{type: doc, img: 10, hl: [[.1,.3,.9,.34, "frozen"]]}` |
+| cards | items [{img, label, tag, at}] (1-3), bg (img or desk), stamp {at, on: index} dims the others | `{type: cards, items: [{img: 5, label: KERALA}, {img: 6, label: BIHAR}]}` |
+| counter | img (bg), value [from,to], at, until, prefix, suffix, decimals, label, color, grouping indian/plain | `{type: counter, img: 2, value: [0, 543], at: five, until: seats, label: "Lok Sabha seats"}` |
+| map | img (map/earth photo), trails [{from [u,v], to [u,v], at, arc, color}], pins [{at_pt [u,v], label, at}], zoom, focus | `{type: map, img: 7, trails: [{from: [.3,.4], to: [.6,.7], at: delhi}]}` |
+| split | left {img, label, at}, right {img, label, at}, vs (true), at_right, divider | `{type: split, left: {img: 3, label: SOUTH}, right: {img: 4, label: NORTH}}` |
+| cutout | img (bg), fg (NN_cut png), fg_x, fg_h, side, bg_blur, bg_dim | `{type: cutout, img: 8, fg: 09_cut}` |
+| quiet | img (very dim), text, at | `{type: quiet, text: "And then..."}` |
+| title | title, sub, sub_at, img, logo, color, size | `{type: title, title: "THE SEAT FREEZE", sub: "How 1976 still decides your vote"}` |
+| endcard | question, line, subscribe_at, img, logo | `{type: endcard}` |
+
+## Layers (`layers:` list on any shot; `at`/`until` anchors)
+| type | fields | note |
+|---|---|---|
+| caption | small, big, at, until, color (accent/accent2/loss/#hex), pos (center / top-left), y, size | THE standard caption. small = 4-6 word FACT, not a repeat of the narration. Reframe the photo if the subject sits behind it. |
+| punch | text, at, dur (1.2), color, size | 1-2 per part, dead-centre over dimmed blur, shake |
+| box | text, x, y, size, color, bar, font, anchor | plain label in a black box |
+| pop | text, x, y, size, color (accent2), rot | spring-in keyword box + shake |
+| stamp | text, sub, x, y, size, rot, color (loss) | slam + shake + flash |
+| counter | same fields as the counter shot + x, y | number over any shot |
+| source | text, x, y, size | small source / ILLUSTRATIVE plate |
+| dim | at, until, amount, fade | quiet beat darkening |
+| outline | pts [[u,v],...], closed, fill (0-1), dashed, width, color, dur | glowing outline around a real thing |
+| ticks | from [u,v], to [u,v], n, labels, dur | measurement ticks on a real object |
+| grid | quad [TL,TR,BR,BL], n [cols,rows], dur, alpha | grid laid in perspective on the ground |
+| slash | from, to, color (loss) | red slash for "out" items (pair with shot `desat`) |
+| route | pts (2 = arc via `arc`), dashed, dur | animated path + arrowhead |
+| marker | at_pt [u,v], label | pulsing pin |
+| sweep | at, dur | light shine across the frame |
+| typed | text, x, y, size, rate, font | typewriter line |
+| image | img (sprite / NN_cut) or card: true (+label, w), x, y, h, rot | pop an image in |
+
+## music:
+```yaml
+music:
+  bpm: 100
+  ostinato: santoor          # pluck | santoor | marimba | piano  (always on, soft)
+  drums: dhol                # kit | dhol | none
+  bars_per_chord: 2
+  sections:
+    - {from: 0, chords: [Dm, Bb], level: 0}          # 0 calm, 1 pulse, 2 driving, 3 full, warm (piano, no drums)
+    - {from: "every", chords: [Dm, Bb, C, A], level: 2}
+    - {from: "worth", chords: [D], level: warm}
+  quiet: [["wrong-1.0", "wrong"]]                    # music drops out, reverse swell in
+  hits: [{at: wrong, type: braam}, {at: worth, type: drop}]   # braam boom sub riser reverse drop tom chime stamp whoosh; `shot:5` anchors ok
+  sfx: auto                  # auto SFX from shots (whips, paper, highlights, stamps, counters, trails...)
+```

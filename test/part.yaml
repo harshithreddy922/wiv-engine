@@ -1,0 +1,37 @@
+voice: voice.wav   # make with: espeak-ng -w test/voice.wav "The seats were frozen in nineteen seventy six. Read the order carefully. Three states lost eighty crore people."
+duration: 10.5
+theme: {accent: "#6EDCFF", accent2: "#FFD640"}
+shots:
+  - type: photo
+    img: 1
+    zoom: [1.0, 1.15]
+    layers:
+      - {type: caption, small: "Lok Sabha seat count, 1976", big: FROZEN, at: frozen}
+      - {type: outline, pts: [[0.1,0.7],[0.5,0.62],[0.9,0.7],[0.85,0.9],[0.15,0.9]], at: seventy}
+  - type: doc
+    at: read
+    tr: whip
+    img: 3
+    hl: [[0.08,0.15,0.9,0.2,order]]
+  - type: cards
+    at: three
+    tr: flash
+    items: [{img: 1, label: TAMIL NADU}, {img: 2, label: KERALA}]
+    layers: [{type: stamp, text: CUT, at: lost}]
+  - type: counter
+    at: eighty
+    tr: ink
+    img: 2
+    value: [0, 80]
+    suffix: " CRORE"
+    until: people
+music:
+  bpm: 100
+  ostinato: santoor
+  drums: dhol
+  sections:
+    - {from: 0, chords: [Dm, Bb], level: 0}
+    - {from: read, chords: [Dm, Bb, C, A], level: 2}
+    - {from: eighty, chords: [D], level: warm}
+  quiet: [["lost-0.9", "lost"]]
+  hits: [{at: lost, type: braam}, {at: eighty, type: drop}]
