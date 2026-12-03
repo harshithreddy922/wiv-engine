@@ -37,6 +37,7 @@ mix: {gap: 11.5, fx_offset: 3}
 | map | img (map/earth photo), trails [{from [u,v], to [u,v], at, arc, color}], pins [{at_pt [u,v], label, at}], zoom, focus | `{type: map, img: 7, trails: [{from: [.3,.4], to: [.6,.7], at: delhi}]}` |
 | split | left {img, label, at}, right {img, label, at}, vs (true), at_right, divider | `{type: split, left: {img: 3, label: SOUTH}, right: {img: 4, label: NORTH}}` |
 | cutout | img (bg), fg (NN_cut png), fg_x, fg_h, side, bg_blur, bg_dim | `{type: cutout, img: 8, fg: 09_cut}` |
+| phone | img (bg, blurred), x, tilt, scale, glow, screens [{at, kind: chats/locked, nosim, wifi_banner, new, new_name, new_msg, lock_title, lock_line}] | 3D phone with a live messaging screen (no SIM status, new chat, locked) |
 | quiet | img (very dim), text, at | `{type: quiet, text: "And then..."}` |
 | title | title, sub, sub_at, img, logo, color, size | `{type: title, title: "THE SEAT FREEZE", sub: "How 1976 still decides your vote"}` |
 | endcard | question, line, subscribe_at, img, logo | `{type: endcard}` |
@@ -62,6 +63,9 @@ mix: {gap: 11.5, fx_offset: 3}
 | typed | text, x, y, size, rate, font | typewriter line |
 | image | img (sprite / NN_cut) or card: true (+label, w), x, y, h, rot | pop an image in |
 | otp | at_pt [u,v] or x/y, code, sender, line, w, at, done (green tick), until, scale | SMS/OTP bubble drops in, types the code |
+| waves | at_pt or x/y, r, n, arc (360 = rings), dir, at, until, color | Wi-Fi / radio pulses from a point |
+| apps | apps [{name, at}], cols, w, y, lock (anchor), lock_gap | app tiles fly in, then padlock one by one (no logos) |
+| scan | box [x0,y0,x1,y1] image fractions, lines [..], side, at, color | HUD brackets + scan line + typed readout on a real thing |
 | sim | at_pt or x/y, w, at, slide [dx,dy], cross (anchor: red strike), label, cross_label, until, rot | SIM-card icon; tray-style slide; strike = no SIM |
 
 ## music:

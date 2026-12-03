@@ -478,3 +478,262 @@ def layer_sim(img, L, t, cx):
 
 
 T.LAYERS.update(otp=layer_otp, sim=layer_sim)
+
+
+# ================================================================== SIM-binding video: phone UI, waves, app grid, scan HUD
+_PH_W, _PH_H = 500, 1020          # phone sprite size (layout px)
+_AV = [(255, 138, 101), (100, 181, 246), (186, 104, 200), (255, 213, 79), (77, 208, 225), (129, 199, 132)]
+
+
+def _ui(s, size, c, w=600):
+    return K.text(s, "ui", size, c, weight=w)
+
+
+def _status_bar(d, img, sw, nosim_p, c_ok):
+    d.text((34, 22), "9:41", font=K.font("ui", 26, 700), fill=(240, 240, 240, 255))
+    # wifi arcs
+    x0, y0 = sw - 150, 40
+    for i, r in enumerate((6, 13, 20)):
+        d.arc([x0 - r, y0 - r, x0 + r, y0 + r], 225, 315, fill=(240, 240, 240, 255), width=4)
+    # signal bars or NO SIM
+    if nosim_p < 0.5:
+        for i in range(4):
+            h = 8 + i * 5
+            d.rectangle([sw - 118 + i * 9, 44 - h, sw - 112 + i * 9, 44], fill=(240, 240, 240, 255))
+    else:
+        rc = col("loss")
+        d.text((96, 25), "No SIM", font=K.font("ui", 20, 800), fill=rc + (255,))
+    d.rounded_rectangle([sw - 78, 28, sw - 36, 48], 5, outline=(240, 240, 240, 255), width=3)
+    d.rectangle([sw - 74, 32, sw - 46, 44], fill=(240, 240, 240, 255))
+
+
+_NAMES = [("Mom", "Call me when free"), ("College gang", "Who's coming tonight?"), ("Office", "Meeting moved to 4"),
+          ("Bank alerts", "A/c credited"), ("Priya", "Sent a photo"), ("Family", "Happy birthday!"), ("Landlord", "Rent reminder")]
+
+
+def _screen(kind, sp, t, cx, st, sw, sh):
+    """draw one screen state into an RGBA image (sw x sh)"""
+    acc = col("accent")
+    im = Image.new("RGBA", (sw, sh), (11, 20, 24, 255))
+    d = ImageDraw.Draw(im)
+    nos = st.get("nosim")
+    nosim_p = eo(prog(t, cx.R(nos), 0.2)) if nos is not None else 0.0
+    if kind in ("chats", "locked"):
+        d.rectangle([0, 0, sw, 150], fill=(16, 30, 36, 255))
+        d.text((34, 82), st.get("title", "Chats"), font=K.font("ui", 44, 800), fill=(245, 245, 245, 255))
+        # wifi-connected / sim banner
+        ta = cx.R(st.get("at"), cx.t0)
+        rows = list(_NAMES)
+        new_at = cx.R(st.get("new"), None)
+        y = 170
+        if st.get("wifi_banner") is not None:
+            y += int(84 * eo(prog(t, cx.R(st["wifi_banner"]), 0.35)))
+        if new_at is not None and t >= new_at:
+            q = eo(prog(t, new_at, 0.35))
+            rows = [(st.get("new_name", "Unknown +91"), st.get("new_msg", "New message"))] + rows
+            y -= int(112 * (1 - q))
+        for i, (nm, msg) in enumerate(rows):
+            p = eo(prog(t, ta + 0.06 * i, 0.35))
+            if p <= 0:
+                continue
+            xo = int(60 * (1 - p))
+            a = int(255 * p)
+            cxx, cyy = 70 + xo, y + 52
+            d.ellipse([cxx - 36, cyy - 36, cxx + 36, cyy + 36], fill=_AV[i % len(_AV)] + (a,))
+            d.text((cxx - 12, cyy - 20), nm[0], font=K.font("ui", 32, 800), fill=(20, 20, 20, a))
+            d.text((126 + xo, y + 18), nm, font=K.font("ui", 30, 700), fill=(240, 240, 240, a))
+            d.text((126 + xo, y + 58), msg, font=K.font("ui", 24, 500), fill=(160, 175, 180, a))
+            if i == 0 and new_at is not None and t >= new_at:
+                d.ellipse([sw - 70, y + 50, sw - 36, y + 84], fill=acc + (a,))
+            d.line([(126, y + 108), (sw - 20, y + 108)], fill=(40, 55, 60, a), width=1)
+            y += 112
+        if st.get("wifi_banner") is not None:
+            tb = cx.R(st["wifi_banner"])
+            q = eo(prog(t, tb, 0.35))
+            if q > 0:
+                by = int(lerp(-80, 158, q))
+                d.rounded_rectangle([24, by, sw - 24, by + 62], 18, fill=(acc[0] // 5, acc[1] // 4, acc[2] // 5, 245), outline=acc + (255,), width=3)
+                d.text((50, by + 15), "Connected via Wi-Fi", font=K.font("ui", 27, 700), fill=acc + (255,))
+    if kind == "locked":
+        lp = eo(prog(t, cx.R(st.get("at"), cx.t0), 0.45))
+        ov = Image.new("RGBA", (sw, sh), (5, 8, 10, int(225 * lp)))
+        im.alpha_composite(ov)
+        d = ImageDraw.Draw(im)
+        rc = col("loss")
+        s = lerp(1.6, 1.0, eo5(prog(t, cx.R(st.get("at"), cx.t0), 0.35)))
+        cx0, cy0 = sw // 2, int(sh * 0.40)
+        bw, bh = int(150 * s), int(120 * s)
+        a = int(255 * lp)
+        d.arc([cx0 - int(52 * s), cy0 - bh // 2 - int(80 * s), cx0 + int(52 * s), cy0 - bh // 2 + int(30 * s)], 180, 360, fill=rc + (a,), width=max(4, int(18 * s)))
+        d.rounded_rectangle([cx0 - bw // 2, cy0 - bh // 2, cx0 + bw // 2, cy0 + bh // 2], 18, fill=rc + (a,))
+        d.ellipse([cx0 - 13, cy0 - 20, cx0 + 13, cy0 + 6], fill=(10, 10, 10, a))
+        d.rectangle([cx0 - 5, cy0, cx0 + 5, cy0 + 30], fill=(10, 10, 10, a))
+        for j, (ln, sz, c) in enumerate([(st.get("lock_title", "Account locked"), 40, (245, 245, 245)),
+                                         (st.get("lock_line", "Registered SIM not found"), 26, (190, 190, 190))]):
+            tx = _ui(ln, sz, c, 800 if j == 0 else 500)
+            im.alpha_composite(Image.eval(tx, lambda v: v) if lp > 0.99 else tx, (max(0, (sw - tx.width) // 2), int(sh * 0.56) + j * 62 - 20))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([60, int(sh * 0.74), sw - 60, int(sh * 0.74) + 76], 38, outline=rc + (a,), width=4)
+        bt = _ui("Insert registered SIM", 28, rc, 800)
+        im.alpha_composite(bt, ((sw - bt.width) // 2, int(sh * 0.74) + 2))
+    _status_bar(ImageDraw.Draw(im), im, sw, nosim_p, acc)
+    return im
+
+
+def _phone_sprite(screen, glow_c, glow_a):
+    W_, H_ = _PH_W, _PH_H
+    pad = 14
+    ph = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ph)
+    d.rounded_rectangle([0, 0, W_ - 1, H_ - 1], 72, fill=(22, 24, 27, 255), outline=(120, 128, 132, 255), width=4)
+    sw, sh = W_ - 2 * pad, H_ - 2 * pad
+    m = Image.new("L", (sw, sh), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, sw - 1, sh - 1], 60, fill=255)
+    ph.paste(screen, (pad, pad), m)
+    d = ImageDraw.Draw(ph)
+    d.rounded_rectangle([W_ // 2 - 70, pad + 12, W_ // 2 + 70, pad + 46], 17, fill=(5, 5, 6, 255))
+    spr = K.shadow(ph, 30, (0, 26), 0.7)
+    if glow_a > 0:
+        spr = K.glow(spr, 40, glow_c, glow_a)
+    return spr
+
+
+def shot_phone(s, t, cx):
+    """3D-ish phone with a live messaging screen over a blurred, parallaxing real photo.
+    img (bg), x (phone centre, 1180), screens: [{at, kind: chats|locked, nosim (anchor), wifi_banner (anchor),
+    new (anchor: unknown +91 chat pops in), new_name, new_msg, lock_title, lock_line}], tilt (deg), glow (accent|loss|none)"""
+    e = cx.e(t)
+    bg = K.blur(K.cover(K.photo(s["img"]), lerp(1.12, 1.2, e), lerp(0.47, 0.53, e), 0.5), s.get("bg_blur", 7)) * s.get("bg_dim", 0.45)
+    img = K.to_img(bg)
+    sw, sh = _PH_W - 28, _PH_H - 28
+    scr = sorted(s.get("screens", [{"kind": "chats"}]), key=lambda q: cx.R(q.get("at"), cx.t0))
+    cur, prev = scr[0], None
+    for q in scr:
+        if cx.R(q.get("at"), cx.t0) <= t:
+            prev, cur = (cur if q is not cur else prev), q
+    screen = _screen(cur.get("kind", "chats"), None, t, cx, cur, sw, sh)
+    gc = s.get("glow", "accent")
+    ga = 0.0 if gc == "none" else 0.35 + 0.15 * math.sin(t * 3)
+    if cur.get("kind") == "locked":
+        gc, ga = "loss", 0.5
+    spr = _phone_sprite(screen, col(gc) if gc != "none" else (0, 0, 0), ga)
+    pin = eo5(prog(t, cx.t0 - 0.05, 0.6))
+    x = s.get("x", 1180) + 400 * (1 - pin)
+    y = 560 + 8 * math.sin(t * 1.6) + 120 * (1 - pin)
+    K.put(img, spr, x, y, lerp(0.86, 0.9, e) * s.get("scale", 1.0), pin, rot=s.get("tilt", -5) + 2 * (1 - pin))
+    cx.view = None
+    return K.to_arr(img)
+
+
+def layer_waves(img, L, t, cx):
+    """radio / Wi-Fi waves pulsing out of a point: at_pt or x/y, n (3), r (220), arc (deg span, 110; 360 = rings),
+    dir (deg, -90 = up), color, at, until"""
+    ta, tb = cx.R(L.get("at"), cx.t0 + 0.1), cx.R(L.get("until"), None)
+    if t < ta or (tb is not None and t > tb + 0.3):
+        return
+    fade = T._fade(t, ta, tb, 0.3) if tb else 1.0
+    x, y = _at_xy(L, cx)
+    c = col(L.get("color", "accent"))
+    span, dr, R = L.get("arc", 110), L.get("dir", -90), L.get("r", 220)
+    k = K.W / 1920
+
+    def draw(d, k_, w):
+        for j in range(L.get("n", 3)):
+            q = ((t - ta) * 0.8 + j / L.get("n", 3)) % 1.0
+            r = 30 + R * q
+            a = int(255 * (1 - q) * fade)
+            box = [(x - r) * k_, (y - r) * k_, (x + r) * k_, (y + r) * k_]
+            if span >= 360:
+                d.ellipse(box, outline=c + (a,), width=w)
+            else:
+                d.arc(box, dr - span / 2, dr + span / 2, fill=c + (a,), width=w)
+    _glow_layer(img, draw, c, L.get("width", 7), 12)
+
+
+def _tile(name, c, lock_p, w=200):
+    h = w + 56
+    im = Image.new("RGBA", (w + 20, h + 20), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    g = tuple(int(lerp(v, m, lock_p)) for v, m in zip(c, (70, 74, 78)))
+    d.rounded_rectangle([10, 10, 10 + w, 10 + w], 46, fill=g + (255,))
+    ini = K.text(name[0], "ui", 110, (255, 255, 255), weight=800)
+    im.alpha_composite(ini, (10 + (w - ini.width) // 2, 10 + (w - ini.height) // 2))
+    lb = K.text(name, "ui", 30, (235, 235, 235), weight=700)
+    im.alpha_composite(lb, (max(0, 10 + (w - lb.width) // 2), w + 2))
+    if lock_p > 0:
+        rc = col("loss")
+        d = ImageDraw.Draw(im)
+        cx0, cy0 = 10 + w - 30, 40
+        s = lerp(1.8, 1.0, eo5(min(1, lock_p * 1.5)))
+        a = int(255 * min(1, lock_p * 2))
+        d.ellipse([cx0 - 36 * s, cy0 - 36 * s, cx0 + 36 * s, cy0 + 36 * s], fill=rc + (a,))
+        d.arc([cx0 - 12 * s, cy0 - 26 * s, cx0 + 12 * s, cy0 + 2 * s], 180, 360, fill=(255, 255, 255, a), width=max(2, int(5 * s)))
+        d.rounded_rectangle([cx0 - 17 * s, cy0 - 8 * s, cx0 + 17 * s, cy0 + 18 * s], 4, fill=(255, 255, 255, a))
+    return K.shadow(im, 16, (0, 12), 0.6)
+
+
+_APP_COL = [(37, 211, 102), (42, 171, 238), (58, 118, 240), (255, 214, 0), (240, 120, 60), (0, 170, 120), (90, 70, 220), (230, 60, 120)]
+
+
+def layer_apps(img, L, t, cx):
+    """grid of app tiles (generic coloured tiles with initials + names, no logos) that fly in, then lock one by one.
+    apps: [{name, at}], cols (4), w (200), y (center), lock (anchor: locks start), lock_gap (0.12)"""
+    apps = L["apps"]
+    ncol, w = L.get("cols", 4), L.get("w", 190)
+    gx, gy = w + 90, w + 110
+    rows = math.ceil(len(apps) / ncol)
+    x0 = 960 - (ncol - 1) * gx / 2
+    y0 = L.get("y", 540) - (rows - 1) * gy / 2
+    tl = cx.R(L.get("lock"), None)
+    for i, a in enumerate(apps):
+        ta = cx.R(a.get("at"), cx.t0 + 0.2 + 0.08 * i)
+        if t < ta:
+            continue
+        p = min(1.0, spring(t, ta, 10, 15))
+        lp = eo(prog(t, tl + i * L.get("lock_gap", 0.12), 0.3)) if tl is not None else 0
+        if tl is not None and lp > 0 and (tl + i * L.get("lock_gap", 0.12)) not in cx.hits and i % 3 == 0:
+            cx.hits.append(tl + i * L.get("lock_gap", 0.12))
+        spr = _tile(a["name"], a.get("color") and col(a["color"]) or _APP_COL[i % len(_APP_COL)], lp, w)
+        x, y = x0 + (i % ncol) * gx, y0 + (i // ncol) * gy
+        K.put(img, spr, x, y + 80 * (1 - eo(prog(t, ta, 0.4))), lerp(0.6, 1.0, p), min(1, p * 1.5))
+
+
+def layer_scan(img, L, t, cx):
+    """investigation HUD on a real thing: corner brackets around a box (image fractions [x0,y0,x1,y1]), a scan line
+    sweeping down, and typed readout lines next to it.  box, lines [..], at, side right|left, color"""
+    ta = cx.R(L.get("at"), cx.t0 + 0.2)
+    if t < ta:
+        return
+    (x0, y0), (x1, y1) = _pts({"pts": [L["box"][:2], L["box"][2:]], "px": L.get("px")}, cx)
+    c = col(L.get("color", "accent"))
+    p = eo(prog(t, ta, 0.45))
+    k = K.W / 1920
+    cl = 0.18 * min(x1 - x0, y1 - y0)
+    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+    X0, X1 = lerp(mx, x0, p), lerp(mx, x1, p)
+    Y0, Y1 = lerp(my, y0, p), lerp(my, y1, p)
+
+    def draw(d, k_, w):
+        for (ax, ay, sx, sy) in ((X0, Y0, 1, 1), (X1, Y0, -1, 1), (X0, Y1, 1, -1), (X1, Y1, -1, -1)):
+            d.line([(ax * k_, (ay + sy * cl) * k_), (ax * k_, ay * k_), ((ax + sx * cl) * k_, ay * k_)], fill=c + (255,), width=w)
+        if p >= 1:
+            q = ((t - ta - 0.45) / 1.4) % 1.0
+            yy = lerp(Y0, Y1, q)
+            d.line([(X0 * k_, yy * k_), (X1 * k_, yy * k_)], fill=c + (170,), width=max(1, w // 2))
+    _glow_layer(img, draw, c, 6, 10)
+    lines = L.get("lines", [])
+    side = L.get("side", "right")
+    tx_x = (X1 + 40) if side == "right" else (X0 - 40)
+    for j, ln in enumerate(lines):
+        tj = ta + 0.5 + 0.45 * j
+        n = int(clamp((t - tj) * 30, 0, len(ln)))
+        if n <= 0:
+            continue
+        spr = K.text(ln[:n], "small", 30, c if j == 0 else col("text"), track=2)
+        bx = Image.new("RGBA", (spr.width + 24, spr.height - 8), (0, 0, 0, 170))
+        bx.alpha_composite(spr, (12, -4))
+        K.put(img, bx, tx_x, Y0 + 30 + 58 * j, 1, 1, anchor="l" if side == "right" else "r")
+
+
+T.SHOTS.update(phone=shot_phone)
+T.LAYERS.update(waves=layer_waves, apps=layer_apps, scan=layer_scan)
