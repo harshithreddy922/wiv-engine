@@ -825,7 +825,7 @@ def layer_caption_clean(img, L, t, cx):
         ss = ctext(L["small"].upper(), "small", L.get("small_size", int(size * 0.5)), scol, grad=False)
         ssc = min(1.0, 1600 / ss.width)
         xs = 110 + ss.width * ssc / 2 if tl else x
-        gap = L.get("gap", size * 0.22 if hl else size * 0.12)
+        gap = L.get("gap", size * 0.45 if hl else size * 0.28)
         put_text(img, ss, xs, y + 4 - bs.height * sc / 2 - gap - ss.height * ssc / 2 + 14 * (1 - p), ssc, p, scol)
     if hl:
         _hl_bar(img, x, y + 4, bs.width * sc, bs.height * sc, eo(prog(t, ta, 0.45)) * p, col(hl if isinstance(hl, str) else "key"))
@@ -883,7 +883,7 @@ def layer_counter_clean(img, L, t, cx):
     if L.get("label"):
         lcol = col(L.get("label_color", "ink" if hl else "text"))
         lab = ctext(L["label"].upper(), "small", int(L.get("size", 150) * L.get("label_scale", 0.3)), lcol, grad=False)
-        put_text(img, lab, x, y + 18 - spr.height / 2 - lab.height / 2 - L.get("size", 150) * (0.2 if hl else 0.1), 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), lcol)
+        put_text(img, lab, x, y + 18 - spr.height / 2 - lab.height / 2 - L.get("size", 150) * (0.38 if hl else 0.25), 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), lcol)
 
 
 T.LAYERS.update(caption=layer_caption_clean, pop=layer_pop_clean, counter=layer_counter_clean)
