@@ -97,9 +97,31 @@ def frame(k, t, i):
             else:   # ink bleed: noisy mask spreading from the centre
                 m = ink_mask(w)
             a = prev * (1 - m) + a * m
+    for bk, sh in ((B[k], k), (B[k + 1], k + 1)):
+        if tr_of(sh) == "wipe":
+            a = wipe_band(a, t, bk, P["shots"][sh].get("wipe_color", "accent"))
     hits = cx.hits + [h for h in P["hits"] if B[k] - 0.3 <= h < B[k + 1]]
     flash += K.flash_at(t, cx.flashes, 0.2, 0.35)
     return K.finish(a, i, K.shake_at(t, [h - 0.04 for h in hits]), min(0.8, flash))
+
+
+def wipe_band(a, t, b, colr):
+    """diagonal colour band sweeping across the cut at b (0.44 s)"""
+    p = (t - (b - 0.22)) / 0.44
+    if not 0 < p < 1:
+        return a
+    import cv2
+    W_, H_ = a.shape[1], a.shape[0]
+    sk = int(260 * W_ / 1920)
+    if p < 0.5:
+        xa, xb = -sk, -sk + (W_ + 2 * sk) * K.eio(p * 2)
+    else:
+        xa, xb = -sk + (W_ + 2 * sk) * K.eio((p - 0.5) * 2), W_ + sk
+    m = np.zeros((H_, W_), np.float32)
+    pts = np.array([[xa, 0], [xb, 0], [xb - sk, H_], [xa - sk, H_]], np.int32)
+    cv2.fillConvexPoly(m, pts, 1.0, cv2.LINE_AA)
+    c = np.array(K.col(colr), np.float32) / 255
+    return a * (1 - m[..., None]) + c * m[..., None]
 
 
 _INK = {}

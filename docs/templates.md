@@ -37,6 +37,7 @@ mix: {gap: 11.5, fx_offset: 3}
 | map | img (map/earth photo), trails [{from [u,v], to [u,v], at, arc, color}], pins [{at_pt [u,v], label, at}], zoom, focus | `{type: map, img: 7, trails: [{from: [.3,.4], to: [.6,.7], at: delhi}]}` |
 | split | left {img, label, at}, right {img, label, at}, vs (true), at_right, divider | `{type: split, left: {img: 3, label: SOUTH}, right: {img: 4, label: NORTH}}` |
 | cutout | img (bg), fg (NN_cut png), fg_x, fg_h, side, bg_blur, bg_dim | `{type: cutout, img: 8, fg: 09_cut}` |
+| board | img, side left/right/center, w, x, y, zoom, focus, kicker, kicker_color, grade, tilt | explainer layout: animated slate bg + photo card sliding in; layer image points map onto the card |
 | phone | img (bg, blurred), x, tilt, scale, glow, screens [{at, kind: chats/locked, nosim, wifi_banner, new, new_name, new_msg, lock_title, lock_line}] | 3D phone with a live messaging screen (no SIM status, new chat, locked) |
 | quiet | img (very dim), text, at | `{type: quiet, text: "And then..."}` |
 | title | title, sub, sub_at, img, logo, color, size | `{type: title, title: "THE SEAT FREEZE", sub: "How 1976 still decides your vote"}` |
@@ -63,6 +64,8 @@ mix: {gap: 11.5, fx_offset: 3}
 | typed | text, x, y, size, rate, font | typewriter line |
 | image | img (sprite / NN_cut) or card: true (+label, w), x, y, h, rot | pop an image in |
 | otp | at_pt [u,v] or x/y, code, sender, line, w, at, done (green tick), until, scale | SMS/OTP bubble drops in, types the code |
+| pill | text, x, y, size, color, fg, at, until, shake | coloured rounded label springs in |
+| label | text, x, y, size, bar, at, until | white text on black box with colour bar |
 | waves | at_pt or x/y, r, n, arc (360 = rings), dir, at, until, color | Wi-Fi / radio pulses from a point |
 | apps | apps [{name, at}], cols, w, y, lock (anchor), lock_gap | app tiles fly in, then padlock one by one (no logos) |
 | scan | box [x0,y0,x1,y1] image fractions, lines [..], side, at, color | HUD brackets + scan line + typed readout on a real thing |
@@ -83,3 +86,7 @@ music:
   hits: [{at: wrong, type: braam}, {at: worth, type: drop}]   # braam boom sub riser reverse drop tom chime stamp whoosh; `shot:5` anchors ok
   sfx: auto                  # auto SFX from shots (whips, paper, highlights, stamps, counters, trails...)
 ```
+
+
+Transition `tr: wipe` (+ `wipe_color`): diagonal colour band sweep across the cut.
+Theme `cap_style: clean`: caption/pop/counter in heavy sans, keyword gradient, line gap (`gap`), black shadow added only when the background needs it.

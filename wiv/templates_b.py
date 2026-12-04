@@ -16,6 +16,8 @@ def _pts(L, cx, key="pts"):
     P = L[key]
     if L.get("px") or cx.view is None:
         return [tuple(p) for p in P]
+    if callable(cx.view):
+        return [cx.view(p[0], p[1]) for p in P]
     shp, z, x, y = cx.view
     return [K.img_to_screen(shp, z, x, y, p[0], p[1]) for p in P]
 
@@ -328,7 +330,7 @@ def shot_cutout(s, t, cx):
 def shot_title(s, t, cx):
     """channel / chapter title card: title, sub, img (bg, optional), logo (img key, optional)"""
     if s.get("img") is not None:
-        bg = K.blur(K.cover(K.photo(s["img"]), lerp(1.05, 1.1, cx.e(t))), 6) * 0.32
+        bg = K.blur(K.cover(K.photo(s["img"]), lerp(1.05, 1.1, cx.e(t))), 6) * s.get("bg_dim", 0.32)
     else:
         g = np.linspace(-1, 1, K.W)[None, :] ** 2 + np.linspace(-1, 1, K.H)[:, None] ** 2
         bg = (np.exp(-g * 1.3)[..., None] * np.array(col("accent"), np.float32) / 255 * 0.16 + 0.015).astype(np.float32)
@@ -816,7 +818,8 @@ def layer_caption_clean(img, L, t, cx):
         ss = ctext(L["small"].upper(), "small", L.get("small_size", int(size * 0.5)), col("text"), grad=False)
         ssc = min(1.0, 1600 / ss.width)
         xs = 110 + ss.width * ssc / 2 if tl else x
-        put_text(img, ss, xs, y - bs.height * sc / 2 - 2 + 14 * (1 - p), ssc, p, col("text"))
+        gap = L.get("gap", size * 0.16)
+        put_text(img, ss, xs, y - bs.height * sc / 2 - gap + 14 * (1 - p), ssc, p, col("text"))
     put_text(img, bs, x, y + 30 * (1 - pb) + 4, sc * lerp(1.04, 1.0, pb), min(p, pb), acc)
 
 
@@ -854,8 +857,138 @@ def layer_counter_clean(img, L, t, cx):
     x, y = L.get("x", 960), L.get("y", 800)
     put_text(img, spr, x, y + 18, min(1, p) * min(1.0, 1600 / spr.width), min(1, p), c)
     if L.get("label"):
-        lab = ctext(L["label"].upper(), "small", int(L.get("size", 150) * 0.45), col("text"), grad=False)
-        put_text(img, lab, x, y - spr.height / 2 + 4, 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), col("text"))
+        lab = ctext(L["label"].upper(), "small", int(L.get("size", 150) * L.get("label_scale", 0.3)), col("text"), grad=False)
+        put_text(img, lab, x, y - spr.height / 2 - L.get("size", 150) * 0.12, 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), col("text"))
 
 
 T.LAYERS.update(caption=layer_caption_clean, pop=layer_pop_clean, counter=layer_counter_clean)
+
+
+# ================================================================== BOARD layout (explainer style: designed background + photo card + side column)
+_BG = {}
+
+
+def _board_bg(t):
+    """dark slate board with a fine dot grid and two slowly drifting colour glows (theme accent / key)"""
+    W_, H_ = K.W, K.H
+    if "base" not in _BG or _BG["base"].shape[:2] != (H_, W_):
+        base = np.zeros((H_, W_, 3), np.float32)
+        top, bot = np.array(col(K.THEME.get("board_top", "#17243A")), np.float32) / 255, np.array(col(K.THEME.get("board_bot", "#0C1322")), np.float32) / 255
+        g = np.linspace(0, 1, H_)[:, None, None]
+        base[:] = top * (1 - g) + bot * g
+        step = int(40 * W_ / 1920)
+        dots = np.zeros((H_, W_), np.float32)
+        dots[step // 2::step, step // 2::step] = 1
+        dots = cv2.GaussianBlur(dots, (0, 0), 0.8) * 2.2
+        base += dots[..., None] * 0.16
+        yy, xx = np.mgrid[0:H_, 0:W_].astype(np.float32)
+        _BG["base"], _BG["xx"], _BG["yy"] = base, xx / W_, yy / H_
+    out = _BG["base"].copy()
+    xx, yy = _BG["xx"], _BG["yy"]
+    for (cx_, cy_, r, c, amp, ph) in ((0.18, 0.25, 0.5, "accent", 0.16, 0.0), (0.85, 0.8, 0.55, "key", 0.12, 2.0)):
+        x0 = cx_ + 0.05 * math.sin(t * 0.25 + ph)
+        y0 = cy_ + 0.04 * math.cos(t * 0.21 + ph)
+        d = ((xx - x0) ** 2 + ((yy - y0) * 0.56) ** 2) / r ** 2
+        out += np.exp(-d * 3)[..., None] * (np.array(col(c), np.float32) / 255) * amp
+    return np.clip(out, 0, 1)
+
+
+def _card_img(n, cw, ch, z, fx, fy, kind):
+    a = K.photo(n, kind)
+    ih, iw = a.shape[:2]
+    s = max(cw / iw, ch / ih) * z
+    vw, vh = cw / s, ch / s
+    x0 = min(max(fx * iw - vw / 2, 0), iw - vw)
+    y0 = min(max(fy * ih - vh / 2, 0), ih - vh)
+    crop = a[int(y0):int(y0 + vh), int(x0):int(x0 + vw)]
+    im = cv2.resize(crop, (max(1, int(cw)), max(1, int(ch))), interpolation=cv2.INTER_AREA)
+    return im, (x0 / iw, y0 / ih, vw / iw, vh / ih)
+
+
+def shot_board(s, t, cx):
+    """explainer board: animated slate background + a real photo as a rounded card that slides in + optional kicker.
+    img, side left|right|center, w (card width px, 1000), h (auto from image, max 860), x/y (card centre override),
+    zoom [a,b], focus [x,y], kicker, kicker_color, grade, tilt.
+    Layers draw on top; image-fraction points (outline, scan, marker, waves at_pt...) map onto the card."""
+    k = K.W / 1920
+    bg = _board_bg(t)
+    img = K.to_img(bg)
+    e = cx.e(t)
+    if s.get("img") is not None:
+        a0 = K.photo(s["img"], s.get("grade", "film"))
+        ih, iw = a0.shape[:2]
+        side = s.get("side", "left")
+        cw = s.get("w", 1000)
+        ch = min(s.get("h", cw * ih / iw), 860)
+        if ch == 860:
+            cw = min(cw, s.get("w", 1000))
+        X = s.get("x", {"left": 640, "right": 1280, "center": 960}[side])
+        Y = s.get("y", 560)
+        z0, z1 = s.get("zoom", [1.0, 1.08])
+        fx, fy = s.get("focus", [0.5, 0.5])
+        Z = lerp(z0, z1, e)
+        pin = eo5(prog(t, cx.t0 + s.get("delay", 0.0), 0.65))
+        dx = {"left": -1, "right": 1, "center": 0}[side] * 1100 * (1 - pin)
+        dy = 300 * (1 - pin) if side == "center" else 0
+        im, (u0, v0, uw, vh) = _card_img(s["img"], cw * k, ch * k, Z, fx, fy, s.get("grade", "film"))
+        pil = Image.fromarray((np.clip(im, 0, 1) * 255).astype(np.uint8)).convert("RGBA")
+        r = int(26 * k)
+        m = Image.new("L", pil.size, 0)
+        ImageDraw.Draw(m).rounded_rectangle([0, 0, pil.width - 1, pil.height - 1], r, fill=255)
+        bw = int(6 * k)
+        card = Image.new("RGBA", (pil.width + 2 * bw, pil.height + 2 * bw), (0, 0, 0, 0))
+        ImageDraw.Draw(card).rounded_rectangle([0, 0, card.width - 1, card.height - 1], r + bw, fill=(255, 255, 255, 235))
+        card.paste(pil, (bw, bw), m)
+        card = K.shadow(card, int(28 * k), (0, int(22 * k)), 0.65)
+        rot = s.get("tilt", 0) + (2.5 if side == "left" else -2.5) * (1 - pin)
+        # K.put works in layout units; card sprite is already in pixel units -> scale 1/k
+        K.put(img, card, X + dx, Y + dy, 1 / k if k != 1 else 1.0, min(1, pin * 1.6), rot=rot)
+        L0, T0 = X + dx - cw / 2, Y + dy - ch / 2
+        cx.view = lambda u, v: (L0 + (u - u0) / uw * cw, T0 + (v - v0) / vh * ch)
+        cx.card = (X, Y, cw, ch)
+    else:
+        cx.view = None
+    if s.get("kicker"):
+        q = eo(prog(t, cx.t0 + 0.15, 0.4))
+        c = col(s.get("kicker_color", "accent"))
+        tx = K.text(s["kicker"].upper(), "label", 40, (255, 255, 255), track=3)
+        bar = Image.new("RGBA", (tx.width - 4, tx.height - 22), (0, 0, 0, 0))
+        d = ImageDraw.Draw(bar)
+        d.rounded_rectangle([0, 6, 9, bar.height - 6], 4, fill=c + (255,))
+        bar.alpha_composite(tx, (6, -11))
+        K.put(img, bar, 90 + 30 * (1 - q), 84, 1, q, anchor="l")
+    return K.to_arr(img)
+
+
+def layer_pill(img, L, t, cx):
+    """coloured rounded label that springs in.  text, x, y, size (52), color (bg), fg (text colour), at, until"""
+    ta, tb = cx.R(L.get("at"), cx.t0 + 0.2), cx.R(L.get("until"), None)
+    if t < ta:
+        return
+    p = max(0.01, spring(t, ta, 10, 15)) * (T._fade(t, ta, tb) if tb else 1)
+    c = col(L.get("color", "accent"))
+    fg = col(L.get("fg", "#0B0F14"))
+    tx = K.text(L["text"], "caption", L.get("size", 52), fg, track=1)
+    px, py = int(L.get("size", 52) * 0.5), int(L.get("size", 52) * 0.18)
+    w, h = tx.width - 40 + 2 * px, tx.height - 40 + 2 * py
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rounded_rectangle([0, 0, w - 1, h - 1], h // 2, fill=c + (255,))
+    im.alpha_composite(tx, (px - 20, py - 20))
+    K.put(img, K.shadow(im, 14, (0, 8), 0.45), L.get("x", 960), L.get("y", 540), min(1.05, p), min(1, p * 1.4),
+          rot=L.get("rot", 0), anchor=L.get("anchor", "c"))
+    if L.get("shake") and ta not in cx.hits:
+        cx.hits.append(ta)
+
+
+def layer_label(img, L, t, cx):
+    """white text on a semi-transparent black box with a coloured bar, slides up.  text, x, y, size (40), bar, at, until"""
+    ta, tb = cx.R(L.get("at"), cx.t0 + 0.2), cx.R(L.get("until"), None)
+    p = T._fade(t, ta - 0.05, tb, 0.35)
+    if p <= 0.01:
+        return
+    spr = K.box(L["text"].upper(), "label", L.get("size", 40), col(L.get("fg", "white")), 26, 12, 190, 3, col(L.get("bar", "accent")))
+    K.put(img, spr, L.get("x", 960), L.get("y", 540) + 24 * (1 - p), 1, p, anchor=L.get("anchor", "c"))
+
+
+T.SHOTS.update(board=shot_board)
+T.LAYERS.update(pill=layer_pill, label=layer_label)
