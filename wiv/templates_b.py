@@ -941,7 +941,7 @@ def shot_board(s, t, cx):
     zoom [a,b], focus [x,y], kicker, kicker_color, grade, tilt.
     Layers draw on top; image-fraction points (outline, scan, marker, waves at_pt...) map onto the card."""
     k = K.W / 1920
-    bg = _board_bg(t)
+    bg = _board_bg_dispatch(t)
     img = K.to_img(bg)
     e = cx.e(t)
     if s.get("img") is not None:
@@ -987,6 +987,11 @@ def shot_board(s, t, cx):
         d.rounded_rectangle([0, 6, 9, bar.height - 6], 4, fill=c + (255,))
         bar.alpha_composite(tx, (6, -11))
         K.put(img, bar, 90 + 30 * (1 - q), 84, 1, q, anchor="l")
+        if K.THEME.get("board_style") == "tech":
+            dl = ImageDraw.Draw(img)
+            x0 = (90 + bar.width + 24) * k
+            x1 = x0 + (1830 * k - x0) * eo(prog(t, cx.t0 + 0.25, 0.6))
+            dl.line([(x0, 84 * k), (x1, 84 * k)], fill=col(K.THEME.get("board_ink", "#14202E")) + (60,), width=max(1, int(2 * k)))
     return K.to_arr(img)
 
 
@@ -1022,3 +1027,91 @@ def layer_label(img, L, t, cx):
 
 T.SHOTS.update(board=shot_board)
 T.LAYERS.update(pill=layer_pill, label=layer_label)
+
+
+# ================================================================== richer board background (theme board_style: tech)
+def _tech_layers():
+    """static pieces, built once: circuit traces, ghost SIM chip, bokeh, vignette"""
+    W_, H_ = K.W, K.H
+    k = W_ / 1920
+    PW, PH = int(W_ * 1.12), int(H_ * 1.12)
+    rng = np.random.default_rng(7)
+    # circuit traces: orthogonal polylines with round pads
+    tr = Image.new("L", (PW, PH), 0)
+    d = ImageDraw.Draw(tr)
+    for _ in range(46):
+        x, y = rng.integers(0, PW), rng.integers(0, PH)
+        pts = [(x, y)]
+        for _ in range(rng.integers(2, 5)):
+            if rng.random() < 0.5:
+                x += int(rng.choice([-1, 1]) * rng.integers(60, 260) * k)
+            else:
+                y += int(rng.choice([-1, 1]) * rng.integers(40, 200) * k)
+            pts.append((x, y))
+        d.line(pts, fill=255, width=max(1, int(2 * k)), joint="curve")
+        for px, py in (pts[0], pts[-1]):
+            r = int(5 * k)
+            d.ellipse([px - r, py - r, px + r, py + r], outline=255, width=max(1, int(2 * k)))
+    traces = np.asarray(tr).astype(np.float32) / 255
+    # ghost SIM chip watermark (bottom-right, big)
+    gs = Image.new("L", (W_, H_), 0)
+    g = ImageDraw.Draw(gs)
+    cw, ch = int(520 * k), int(680 * k)
+    x0, y0 = int(W_ - 430 * k), int(H_ - 520 * k)
+    cut = int(150 * k)
+    body = [(x0, y0), (x0 + cw - cut, y0), (x0 + cw, y0 + cut), (x0 + cw, y0 + ch), (x0, y0 + ch)]
+    g.line(body + [body[0]], fill=255, width=max(2, int(6 * k)), joint="curve")
+    gx0, gy0, gx1, gy1 = x0 + cw * .22, y0 + ch * .36, x0 + cw * .78, y0 + ch * .78
+    g.rounded_rectangle([gx0, gy0, gx1, gy1], int(26 * k), outline=255, width=max(2, int(6 * k)))
+    for f in (1 / 3, 2 / 3):
+        g.line([(gx0 + (gx1 - gx0) * f, gy0), (gx0 + (gx1 - gx0) * f, gy1)], fill=255, width=max(2, int(5 * k)))
+        g.line([(gx0, gy0 + (gy1 - gy0) * f), (gx1, gy0 + (gy1 - gy0) * f)], fill=255, width=max(2, int(5 * k)))
+    ghost = cv2.GaussianBlur(np.asarray(gs).astype(np.float32) / 255, (0, 0), 1.2 * k)
+    # bokeh discs
+    bk = []
+    for _ in range(9):
+        bk.append((rng.random(), rng.random(), (40 + rng.random() * 110) * k, rng.random() * 6.28, rng.choice(["accent", "key"])))
+    yy, xx = np.mgrid[0:H_, 0:W_].astype(np.float32)
+    v = ((xx / W_ - 0.5) ** 2 + ((yy / H_ - 0.5) * 0.9) ** 2)
+    vig = np.clip(1 - v * 0.55, 0, 1)[..., None]
+    return dict(traces=traces, ghost=ghost, bk=bk, vig=vig, xx=xx, yy=yy)
+
+
+def _board_bg_tech(t):
+    if "tech" not in _BG or _BG["tech"]["vig"].shape[:2] != (K.H, K.W):
+        _BG["tech"] = _tech_layers()
+    L = _BG["tech"]
+    out = _board_bg(t)                       # gradient + dots + colour glows
+    ink = np.array(col(K.THEME.get("board_ink", "#14202E")), np.float32) / 255
+    acc = np.array(col("accent"), np.float32) / 255
+    W_, H_ = K.W, K.H
+    # drifting circuit traces (slow parallax), faint ink with an accent pulse travelling along
+    ox = int((0.05 + 0.03 * math.sin(t * 0.12)) * W_)
+    oy = int((0.05 + 0.03 * math.cos(t * 0.1)) * H_)
+    tr = L["traces"][oy:oy + H_, ox:ox + W_]
+    pulse = 0.5 + 0.5 * np.sin((L["xx"] + L["yy"]) / W_ * 9 - t * 2.2)
+    a_tr = tr * (0.12 + 0.22 * pulse ** 6)
+    tint = ink * (1 - pulse[..., None] ** 6) + acc * pulse[..., None] ** 6
+    out = out * (1 - a_tr[..., None]) + tint * a_tr[..., None]
+    # ghost SIM watermark
+    gh = L["ghost"] * 0.10
+    out = out * (1 - gh[..., None]) + ink * gh[..., None]
+    # soft bokeh discs drifting upward
+    for (u, v, r, ph, c) in L["bk"][:0]:
+        cx_ = (u + 0.02 * math.sin(t * 0.3 + ph)) * W_
+        cy_ = ((v - t * 0.012) % 1.0) * H_
+        dd = ((L["xx"] - cx_) ** 2 + (L["yy"] - cy_) ** 2) / r ** 2
+        m = np.clip(1.2 - dd, 0, 1) ** 1.5 * 0.08
+        cc = np.array(col(c), np.float32) / 255
+        out = out * (1 - m[..., None]) + cc * m[..., None]
+    # diagonal light sweep, very soft
+    sweep = np.exp(-(((L["xx"] / W_) - (L["yy"] / H_) * 0.6 - ((t * 0.07) % 1.6 - 0.3)) / 0.18) ** 2) * 0.06
+    out = out + sweep[..., None]
+    return np.clip(out * L["vig"], 0, 1)
+
+
+_orig_board_bg = _board_bg
+
+
+def _board_bg_dispatch(t):
+    return _board_bg_tech(t) if K.THEME.get("board_style") == "tech" else _orig_board_bg(t)
