@@ -790,6 +790,9 @@ def vgrad(spr, top=1.12, bot=0.84):
 def ctext(s, role, size, c, grad=True):
     tr = K.THEME.get("cap_track", 0)
     spr = K.text(s, role, size, c, track=tr)
+    bb = spr.getchannel("A").getbbox()
+    if bb:                       # tight crop: the sprite box == the visible letters (keeps highlight bars aligned)
+        spr = spr.crop((max(0, bb[0] - 2), max(0, bb[1] - 2), bb[2] + 2, bb[3] + 2))
     return vgrad(spr) if grad and K.THEME.get("cap_grad", True) else spr
 
 
@@ -822,10 +825,10 @@ def layer_caption_clean(img, L, t, cx):
         ss = ctext(L["small"].upper(), "small", L.get("small_size", int(size * 0.5)), scol, grad=False)
         ssc = min(1.0, 1600 / ss.width)
         xs = 110 + ss.width * ssc / 2 if tl else x
-        gap = L.get("gap", size * 0.16)
-        put_text(img, ss, xs, y - bs.height * sc / 2 - gap + 14 * (1 - p), ssc, p, scol)
+        gap = L.get("gap", size * 0.22 if hl else size * 0.12)
+        put_text(img, ss, xs, y + 4 - bs.height * sc / 2 - gap - ss.height * ssc / 2 + 14 * (1 - p), ssc, p, scol)
     if hl:
-        _hl_bar(img, x, y + 4, (bs.width - 40) * sc, (bs.height - 40) * sc, eo(prog(t, ta, 0.45)) * p, col(hl if isinstance(hl, str) else "key"))
+        _hl_bar(img, x, y + 4, bs.width * sc, bs.height * sc, eo(prog(t, ta, 0.45)) * p, col(hl if isinstance(hl, str) else "key"))
     put_text(img, bs, x, y + 30 * (1 - pb) + 4, sc * lerp(1.04, 1.0, pb), min(p, pb), acc)
 
 
@@ -834,8 +837,9 @@ def _hl_bar(img, x, y, w, h, p, c):
     if p <= 0.01:
         return
     k = K.W / 1920
-    x0, x1 = x - w / 2 - 22, x + w / 2 + 22
-    y0, y1 = y - h * 0.42, y + h * 0.5
+    px, py = max(18, h * 0.22), max(10, h * 0.16)
+    x0, x1 = x - w / 2 - px, x + w / 2 + px
+    y0, y1 = y - h / 2 - py, y + h / 2 + py
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([x0 * k, y0 * k, (x0 + (x1 - x0) * p) * k, y1 * k], int(10 * k), fill=c + (255,))
 
@@ -874,12 +878,12 @@ def layer_counter_clean(img, L, t, cx):
     spr = ctext(f"{L.get('prefix', '')}{num}{L.get('suffix', '')}", "caption", L.get("size", 150), c, grad=not hl)
     x, y = L.get("x", 960), L.get("y", 800)
     if hl:
-        _hl_bar(img, x, y + 18, spr.width - 40, spr.height - 40, eo(prog(t, ta, 0.4)), col(hl if isinstance(hl, str) else "key"))
+        _hl_bar(img, x, y + 18, spr.width * min(1.0, 1600 / spr.width), spr.height * min(1.0, 1600 / spr.width), eo(prog(t, ta, 0.4)), col(hl if isinstance(hl, str) else "key"))
     put_text(img, spr, x, y + 18, min(1, p) * min(1.0, 1600 / spr.width), min(1, p), c)
     if L.get("label"):
         lcol = col(L.get("label_color", "ink" if hl else "text"))
         lab = ctext(L["label"].upper(), "small", int(L.get("size", 150) * L.get("label_scale", 0.3)), lcol, grad=False)
-        put_text(img, lab, x, y - spr.height / 2 - L.get("size", 150) * (0.2 if hl else 0.12), 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), lcol)
+        put_text(img, lab, x, y + 18 - spr.height / 2 - lab.height / 2 - L.get("size", 150) * (0.2 if hl else 0.1), 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), lcol)
 
 
 T.LAYERS.update(caption=layer_caption_clean, pop=layer_pop_clean, counter=layer_counter_clean)
