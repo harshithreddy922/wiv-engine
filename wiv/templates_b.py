@@ -661,7 +661,7 @@ def _tile(name, c, lock_p, w=200):
     d.rounded_rectangle([10, 10, 10 + w, 10 + w], 46, fill=g + (255,))
     ini = K.text(name[0], "ui", 110, (255, 255, 255), weight=800)
     im.alpha_composite(ini, (10 + (w - ini.width) // 2, 10 + (w - ini.height) // 2))
-    lb = K.text(name, "ui", 30, (235, 235, 235), weight=700)
+    lb = K.text(name, "ui", 30, col(K.THEME.get("board_ink", "#EBEBEB")), weight=700)
     im.alpha_composite(lb, (max(0, 10 + (w - lb.width) // 2), w + 2))
     if lock_p > 0:
         rc = col("loss")
@@ -765,6 +765,8 @@ def shade_need(img, x, y, w, h, fg):
     cr = (hi + 0.05) / (lo + 0.05)                     # per-pixel contrast ratio
     bad = float(np.mean(cr < 4.0))                    # share of pixels with weak contrast
     busy = float(np.std(lb))
+    if lf < 0.2:                                      # dark text: only shade if the background is dark too
+        return float(np.clip(bad * 1.6 - 0.4, 0, 1))
     return float(np.clip(bad * 1.6 + max(0.0, busy - 0.12) * 3, 0, 1))
 
 
@@ -806,21 +808,36 @@ def layer_caption_clean(img, L, t, cx):
     p = T._fade(t, ta, tb, 0.25, 0.2)
     if p <= 0.01:
         return
-    acc = col(L.get("color", "key"))
+    hl = L.get("hl")
+    acc = col(L.get("color", "ink" if hl else "key"))
     size = L.get("size", 128)
-    bs = ctext(L["big"], "caption", size, acc)
+    bs = ctext(L["big"], "caption", size, acc, grad=not hl)
     sc = min(1.0, 1600 / bs.width)
     tl = L.get("pos") == "top-left"
     x = 110 + bs.width * sc / 2 if tl else L.get("x", 960)
     y = L.get("y", 240 if tl else 800)
     pb = eo5(prog(t, ta + 0.06, 0.4))
     if L.get("small"):
-        ss = ctext(L["small"].upper(), "small", L.get("small_size", int(size * 0.5)), col("text"), grad=False)
+        scol = col(L.get("small_color", "ink" if hl else "text"))
+        ss = ctext(L["small"].upper(), "small", L.get("small_size", int(size * 0.5)), scol, grad=False)
         ssc = min(1.0, 1600 / ss.width)
         xs = 110 + ss.width * ssc / 2 if tl else x
         gap = L.get("gap", size * 0.16)
-        put_text(img, ss, xs, y - bs.height * sc / 2 - gap + 14 * (1 - p), ssc, p, col("text"))
+        put_text(img, ss, xs, y - bs.height * sc / 2 - gap + 14 * (1 - p), ssc, p, scol)
+    if hl:
+        _hl_bar(img, x, y + 4, (bs.width - 40) * sc, (bs.height - 40) * sc, eo(prog(t, ta, 0.45)) * p, col(hl if isinstance(hl, str) else "key"))
     put_text(img, bs, x, y + 30 * (1 - pb) + 4, sc * lerp(1.04, 1.0, pb), min(p, pb), acc)
+
+
+def _hl_bar(img, x, y, w, h, p, c):
+    """highlighter swipe behind a word (left to right)"""
+    if p <= 0.01:
+        return
+    k = K.W / 1920
+    x0, x1 = x - w / 2 - 22, x + w / 2 + 22
+    y0, y1 = y - h * 0.42, y + h * 0.5
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([x0 * k, y0 * k, (x0 + (x1 - x0) * p) * k, y1 * k], int(10 * k), fill=c + (255,))
 
 
 def layer_pop_clean(img, L, t, cx):
@@ -852,13 +869,17 @@ def layer_counter_clean(img, L, t, cx):
     val = K.roll(t, ta, tb, v0, v1, d)
     num = K.inr(val, d) if L.get("grouping", "indian") == "indian" else (f"{val:,.{d}f}" if d else f"{val:,}")
     p = max(0.01, spring(t, ta)) * (T._fade(t, ta, te) if te else 1)
-    c = col(L.get("color", "key"))
-    spr = ctext(f"{L.get('prefix', '')}{num}{L.get('suffix', '')}", "caption", L.get("size", 150), c)
+    hl = L.get("hl")
+    c = col(L.get("color", "ink" if hl else "key"))
+    spr = ctext(f"{L.get('prefix', '')}{num}{L.get('suffix', '')}", "caption", L.get("size", 150), c, grad=not hl)
     x, y = L.get("x", 960), L.get("y", 800)
+    if hl:
+        _hl_bar(img, x, y + 18, spr.width - 40, spr.height - 40, eo(prog(t, ta, 0.4)), col(hl if isinstance(hl, str) else "key"))
     put_text(img, spr, x, y + 18, min(1, p) * min(1.0, 1600 / spr.width), min(1, p), c)
     if L.get("label"):
-        lab = ctext(L["label"].upper(), "small", int(L.get("size", 150) * L.get("label_scale", 0.3)), col("text"), grad=False)
-        put_text(img, lab, x, y - spr.height / 2 - L.get("size", 150) * 0.12, 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), col("text"))
+        lcol = col(L.get("label_color", "ink" if hl else "text"))
+        lab = ctext(L["label"].upper(), "small", int(L.get("size", 150) * L.get("label_scale", 0.3)), lcol, grad=False)
+        put_text(img, lab, x, y - spr.height / 2 - L.get("size", 150) * (0.2 if hl else 0.12), 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), lcol)
 
 
 T.LAYERS.update(caption=layer_caption_clean, pop=layer_pop_clean, counter=layer_counter_clean)
@@ -880,7 +901,8 @@ def _board_bg(t):
         dots = np.zeros((H_, W_), np.float32)
         dots[step // 2::step, step // 2::step] = 1
         dots = cv2.GaussianBlur(dots, (0, 0), 0.8) * 2.2
-        base += dots[..., None] * 0.16
+        light = float(np.mean(top)) > 0.5
+        base += dots[..., None] * (-0.10 if light else 0.16)
         yy, xx = np.mgrid[0:H_, 0:W_].astype(np.float32)
         _BG["base"], _BG["xx"], _BG["yy"] = base, xx / W_, yy / H_
     out = _BG["base"].copy()
@@ -889,7 +911,11 @@ def _board_bg(t):
         x0 = cx_ + 0.05 * math.sin(t * 0.25 + ph)
         y0 = cy_ + 0.04 * math.cos(t * 0.21 + ph)
         d = ((xx - x0) ** 2 + ((yy - y0) * 0.56) ** 2) / r ** 2
-        out += np.exp(-d * 3)[..., None] * (np.array(col(c), np.float32) / 255) * amp
+        tint = np.array(col(c), np.float32) / 255
+        if float(np.mean(out[0, 0])) > 0.5:      # light board: tint towards the colour instead of adding light
+            out = out * (1 - np.exp(-d * 3)[..., None] * amp * 0.6) + np.exp(-d * 3)[..., None] * amp * 0.6 * tint
+        else:
+            out += np.exp(-d * 3)[..., None] * tint * amp
     return np.clip(out, 0, 1)
 
 
@@ -951,7 +977,7 @@ def shot_board(s, t, cx):
     if s.get("kicker"):
         q = eo(prog(t, cx.t0 + 0.15, 0.4))
         c = col(s.get("kicker_color", "accent"))
-        tx = K.text(s["kicker"].upper(), "label", 40, (255, 255, 255), track=3)
+        tx = K.text(s["kicker"].upper(), "label", 40, col(K.THEME.get("board_ink", "#FFFFFF")), track=3)
         bar = Image.new("RGBA", (tx.width - 4, tx.height - 22), (0, 0, 0, 0))
         d = ImageDraw.Draw(bar)
         d.rounded_rectangle([0, 6, 9, bar.height - 6], 4, fill=c + (255,))
