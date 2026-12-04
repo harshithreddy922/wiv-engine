@@ -61,7 +61,7 @@ def col(c, default=WHITE):
     if isinstance(c, str):
         if c.startswith("#"):
             return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
-        if c in ("accent", "accent2", "text", "loss"):
+        if c in ("accent", "accent2", "text", "loss") or (isinstance(THEME.get(c), str) and THEME[c].startswith("#")):
             return col(THEME[c])
         return COLORS[c]
     return tuple(int(v) for v in c)

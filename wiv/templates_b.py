@@ -551,9 +551,10 @@ def _screen(kind, sp, t, cx, st, sw, sh):
             tb = cx.R(st["wifi_banner"])
             q = eo(prog(t, tb, 0.35))
             if q > 0:
-                by = int(lerp(-80, 158, q))
-                d.rounded_rectangle([24, by, sw - 24, by + 62], 18, fill=(acc[0] // 5, acc[1] // 4, acc[2] // 5, 245), outline=acc + (255,), width=3)
-                d.text((50, by + 15), "Connected via Wi-Fi", font=K.font("ui", 27, 700), fill=acc + (255,))
+                by = int(lerp(128, 158, q))
+                a8 = int(255 * q)
+                d.rounded_rectangle([24, by, sw - 24, by + 62], 18, fill=(acc[0] // 5, acc[1] // 4, acc[2] // 5, int(245 * q)), outline=acc + (a8,), width=3)
+                d.text((50, by + 15), "Connected via Wi-Fi", font=K.font("ui", 27, 700), fill=acc + (a8,))
     if kind == "locked":
         lp = eo(prog(t, cx.R(st.get("at"), cx.t0), 0.45))
         ov = Image.new("RGBA", (sw, sh), (5, 8, 10, int(225 * lp)))
@@ -603,7 +604,7 @@ def shot_phone(s, t, cx):
     img (bg), x (phone centre, 1180), screens: [{at, kind: chats|locked, nosim (anchor), wifi_banner (anchor),
     new (anchor: unknown +91 chat pops in), new_name, new_msg, lock_title, lock_line}], tilt (deg), glow (accent|loss|none)"""
     e = cx.e(t)
-    bg = K.blur(K.cover(K.photo(s["img"]), lerp(1.12, 1.2, e), lerp(0.47, 0.53, e), 0.5), s.get("bg_blur", 7)) * s.get("bg_dim", 0.45)
+    bg = K.blur(K.cover(K.photo(s["img"]), lerp(1.12, 1.2, e), lerp(0.47, 0.53, e), 0.5), s.get("bg_blur", 7)) * s.get("bg_dim", 0.62)
     img = K.to_img(bg)
     sw, sh = _PH_W - 28, _PH_H - 28
     scr = sorted(s.get("screens", [{"kind": "chats"}]), key=lambda q: cx.R(q.get("at"), cx.t0))
@@ -737,3 +738,124 @@ def layer_scan(img, L, t, cx):
 
 T.SHOTS.update(phone=shot_phone)
 T.LAYERS.update(waves=layer_waves, apps=layer_apps, scan=layer_scan)
+
+
+# ================================================================== clean caption style (theme cap_style: clean)
+# Heavy geometric sans (reference: small white line above a big yellow keyword), no bands, no boxes.
+# A soft black shadow is added ONLY when the background under the text would hurt legibility.
+def _lum(rgb):
+    a = np.asarray(rgb, np.float32) / 255.0
+    a = np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
+
+
+def shade_need(img, x, y, w, h, fg):
+    """0..1: how much a shadow is needed for text of colour fg in the layout box centred at x,y (w x h)"""
+    k = K.W / 1920
+    X0, Y0 = int(max(0, (x - w / 2) * k)), int(max(0, (y - h / 2) * k))
+    X1, Y1 = int(min(img.width, (x + w / 2) * k)), int(min(img.height, (y + h / 2) * k))
+    if X1 - X0 < 4 or Y1 - Y0 < 4:
+        return 0.0
+    reg = np.asarray(img.crop((X0, Y0, X1, Y1)).convert("RGB").resize((64, 24)))
+    lb = _lum(reg)
+    lf = float(_lum(np.array(fg[:3], np.float32)[None, :])[0])
+    hi, lo = np.maximum(lb, lf), np.minimum(lb, lf)
+    cr = (hi + 0.05) / (lo + 0.05)                     # per-pixel contrast ratio
+    bad = float(np.mean(cr < 4.0))                    # share of pixels with weak contrast
+    busy = float(np.std(lb))
+    return float(np.clip(bad * 1.6 + max(0.0, busy - 0.12) * 3, 0, 1))
+
+
+def put_text(img, spr, x, y, sc=1.0, a=1.0, fg=(255, 255, 255), anchor="c", force=None):
+    """place a text sprite; add a soft black shadow only if the background needs it"""
+    need = force if force is not None else shade_need(img, x, y, spr.width * sc, spr.height * sc, fg)
+    if need > 0.08:
+        spr = K.shadow(spr, int(10 + 10 * need), (0, int(3 + 4 * need)), 0.45 + 0.45 * need)
+        spr = K.glow(spr, 16, (0, 0, 0), 0.35 + 0.6 * need) if need > 0.5 else spr
+    K.put(img, spr, x, y, sc, a, anchor=anchor)
+
+
+def vgrad(spr, top=1.12, bot=0.84):
+    """vertical light-to-dark gradient on a text sprite (reference-style yellow)"""
+    a = np.asarray(spr).astype(np.float32)
+    g = np.linspace(top, bot, a.shape[0])[:, None, None]
+    a[..., :3] = np.clip(a[..., :3] * g, 0, 255)
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
+
+
+def ctext(s, role, size, c, grad=True):
+    tr = K.THEME.get("cap_track", 0)
+    spr = K.text(s, role, size, c, track=tr)
+    return vgrad(spr) if grad and K.THEME.get("cap_grad", True) else spr
+
+
+def _clean(L):
+    return K.THEME.get("cap_style") == "clean" and not L.get("classic")
+
+
+_cap_old, _pop_old, _cnt_old = T.LAYERS["caption"], T.LAYERS["pop"], T.LAYERS["counter"]
+
+
+def layer_caption_clean(img, L, t, cx):
+    """small UPPERCASE white line (bold) above a BIG heavy keyword (accent2/yellow by default)"""
+    if not _clean(L):
+        return _cap_old(img, L, t, cx)
+    ta, tb = cx.R(L.get("at"), cx.t0 + 0.15), cx.R(L.get("until"), cx.t1 - 0.05)
+    p = T._fade(t, ta, tb, 0.25, 0.2)
+    if p <= 0.01:
+        return
+    acc = col(L.get("color", "key"))
+    size = L.get("size", 128)
+    bs = ctext(L["big"], "caption", size, acc)
+    sc = min(1.0, 1600 / bs.width)
+    tl = L.get("pos") == "top-left"
+    x = 110 + bs.width * sc / 2 if tl else L.get("x", 960)
+    y = L.get("y", 240 if tl else 800)
+    pb = eo5(prog(t, ta + 0.06, 0.4))
+    if L.get("small"):
+        ss = ctext(L["small"].upper(), "small", L.get("small_size", int(size * 0.5)), col("text"), grad=False)
+        ssc = min(1.0, 1600 / ss.width)
+        xs = 110 + ss.width * ssc / 2 if tl else x
+        put_text(img, ss, xs, y - bs.height * sc / 2 - 2 + 14 * (1 - p), ssc, p, col("text"))
+    put_text(img, bs, x, y + 30 * (1 - pb) + 4, sc * lerp(1.04, 1.0, pb), min(p, pb), acc)
+
+
+def layer_pop_clean(img, L, t, cx):
+    """keyword that springs in, plain heavy text (no box)"""
+    if not _clean(L) or L.get("box"):
+        return _pop_old(img, L, t, cx)
+    ta, tb = cx.R(L["at"]), cx.R(L.get("until"), None)
+    if t < ta:
+        return
+    p = max(0.01, spring(t, ta)) * (T._fade(t, ta, tb) if tb else 1)
+    c = col(L.get("color", "key"))
+    spr = ctext(L["text"], "caption", L.get("size", 110), c)
+    put_text(img, spr, L.get("x", 960), L.get("y", 540), min(1, p) * min(1.0, 1700 / spr.width), min(1, p), c)
+    if L.get("shake", True) and ta not in cx.hits:
+        cx.hits.append(ta)
+
+
+def layer_counter_clean(img, L, t, cx):
+    if not _clean(L):
+        return _cnt_old(img, L, t, cx)
+    v = L["value"]
+    v0, v1 = (v if isinstance(v, (list, tuple)) else (0, v))
+    ta = cx.R(L.get("at"), cx.t0 + 0.2)
+    tb = cx.R(L.get("count_until"), ta + 1.2)
+    te = cx.R(L.get("until"), None)
+    if t < ta:
+        return
+    d = L.get("decimals", 0)
+    val = K.roll(t, ta, tb, v0, v1, d)
+    num = K.inr(val, d) if L.get("grouping", "indian") == "indian" else (f"{val:,.{d}f}" if d else f"{val:,}")
+    p = max(0.01, spring(t, ta)) * (T._fade(t, ta, te) if te else 1)
+    c = col(L.get("color", "key"))
+    spr = ctext(f"{L.get('prefix', '')}{num}{L.get('suffix', '')}", "caption", L.get("size", 150), c)
+    x, y = L.get("x", 960), L.get("y", 800)
+    put_text(img, spr, x, y + 18, min(1, p) * min(1.0, 1600 / spr.width), min(1, p), c)
+    if L.get("label"):
+        lab = ctext(L["label"].upper(), "small", int(L.get("size", 150) * 0.45), col("text"), grad=False)
+        put_text(img, lab, x, y - spr.height / 2 + 4, 1, eo(prog(t, ta - 0.1, 0.35)) * (T._fade(t, ta - 0.1, te) if te else 1), col("text"))
+
+
+T.LAYERS.update(caption=layer_caption_clean, pop=layer_pop_clean, counter=layer_counter_clean)
