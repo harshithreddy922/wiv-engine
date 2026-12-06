@@ -77,3 +77,13 @@ music:
   hits: [{at: wrong, type: braam}, {at: worth, type: drop}]   # braam boom sub riser reverse drop tom chime stamp whoosh; `shot:5` anchors ok
   sfx: auto                  # auto SFX from shots (whips, paper, highlights, stamps, counters, trails...)
 ```
+
+## Finance layers (templates_c.py, added for the Rupee/Gold video, Dec 2026)
+| type | fields | note |
+|---|---|---|
+| pricetag | at_pt [u,v] (thread tied here), x, y, w, h, title, value [from,to], in, at, until, prefix, color_end, delta {text, at, color, dx, dy} | jeweller's tag swings in, price rolls, delta chip springs in |
+| sms | at_pt [u,v] (phone screen), w, scale, app, when, lines [..], value {from, to, at, until, prefix, label}, color, glow | bank alert lands on a real phone, number inside rolls |
+| meter | x, y, w, scale [lo,hi], ticks, value [from,to], in, at, until, title, left_label, right_label, decimals, prefix, slice {from, to, at, label, color} | glass gauge with sliding needle + highlighted band |
+| trend | pts [[u,v]..] (or px: true), at, dur, color, fill, width, jitter, seed, end_label, label_dx, label_dy, size | glowing market line drawn across a photo, pulsing head dot |
+
+Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incoming lands from 1.3x with blur).

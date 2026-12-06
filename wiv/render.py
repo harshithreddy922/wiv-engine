@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 import kit as K
 import templates as T
 import templates_b  # noqa: registers part B
+import templates_c  # noqa: registers part C (finance pieces)
 import timeline as TL
 from kit import prog, eo, clamp
 
@@ -76,6 +77,10 @@ def frame(k, t, i):
         w = prog(t, B[k + 1] - 0.18, 0.18)
         if w > 0:
             a = K.motion_blur_x(np.roll(a, -int(700 * eo(w) * K.W / 1920), 1), 220 * w)
+    elif nxt == "zoom":   # punch-through: outgoing shot rushes into the lens
+        w = prog(t, B[k + 1] - 0.16, 0.16)
+        if w > 0:
+            a = K.blur(K.cover(a, 1 + 0.35 * w * w), 6 * w)
     elif nxt in ("fade", "dip"):
         w = prog(t, B[k + 1] - 0.3, 0.3)
         a = a * (1 - (0.85 if nxt == "fade" else 1.0) * w)
@@ -86,6 +91,10 @@ def frame(k, t, i):
             a = K.motion_blur_x(np.roll(a, int(600 * eo(w) * K.W / 1920), 1), 220 * w)
     elif cur == "flash":
         flash = K.flash_at(t, [B[k]], 0.25, 0.45)
+    elif cur == "zoom":   # incoming shot lands from 1.3x with a short blur
+        w = 1 - eo(prog(t, B[k], 0.28))
+        if w > 0:
+            a = K.blur(K.cover(a, 1 + 0.3 * w), 7 * w)
     elif cur in ("fade", "dip"):
         a = a * (0.15 + 0.85 * eo(prog(t, B[k], 0.4)))
     elif cur in ("xfade", "ink") and k > 0:
@@ -136,7 +145,7 @@ def _imgs(o, out):
 
 def code_hash():
     h = hashlib.sha1()
-    for f in ("kit.py", "templates.py", "templates_b.py", "render.py"):
+    for f in ("kit.py", "templates.py", "templates_b.py", "templates_c.py", "render.py"):
         h.update(open(os.path.join(HERE, f), "rb").read())
     return h.hexdigest()[:10]
 
