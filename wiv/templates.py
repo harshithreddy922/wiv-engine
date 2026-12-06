@@ -210,7 +210,11 @@ def layer_box(img, L, t, cx):
     if p <= 0.01:
         return
     bar = col(L["bar"]) if L.get("bar") else None
-    spr = K.box(L["text"], L.get("font", "label"), L.get("size", 48), col(L.get("color", "white")), 28, 12, 175, 4, bar)
+    if L.get("boxless"):
+        spr = K.glow(K.shadow(K.text(L["text"], L.get("font", "label"), L.get("size", 48), col(L.get("color", "white")), track=4),
+                              12, (0, 5), 0.9), 18, (0, 0, 0), 1.5)
+    else:
+        spr = K.box(L["text"], L.get("font", "label"), L.get("size", 48), col(L.get("color", "white")), 28, 12, 175, 4, bar)
     K.put(img, spr, L.get("x", 960), L.get("y", 120) + (1 - p) * 16, min(1.0, 1800 / spr.width), p,
           anchor=L.get("anchor", "c"))
 
@@ -221,7 +225,11 @@ def layer_pop(img, L, t, cx):
     if t < ta:
         return
     p = max(0.01, spring(t, ta)) * (_fade(t, ta, tb) if tb else 1)
-    spr = K.box(L["text"], L.get("font", "number"), L.get("size", 100), col(L.get("color", "accent2")), 30, 12, 225, 5)
+    if L.get("boxless"):
+        spr = K.glow(K.shadow(K.text(L["text"], L.get("font", "number"), L.get("size", 100), col(L.get("color", "accent2")), track=5),
+                              14, (0, 6), 0.95), 22, (0, 0, 0), 1.6)
+    else:
+        spr = K.box(L["text"], L.get("font", "number"), L.get("size", 100), col(L.get("color", "accent2")), 30, 12, 225, 5)
     K.put(img, spr, L.get("x", 960), L.get("y", 540), min(1, p) * min(1.0, 1800 / spr.width), min(1, p), rot=L.get("rot", 0))
     if L.get("shake", True) and ta not in cx.hits:
         cx.hits.append(ta)

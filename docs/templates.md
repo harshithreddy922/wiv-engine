@@ -46,8 +46,8 @@ mix: {gap: 11.5, fx_offset: 3}
 |---|---|---|
 | caption | small, big, at, until, color (accent/accent2/loss/#hex), pos (center / top-left), y, size | THE standard caption. small = 4-6 word FACT, not a repeat of the narration. Reframe the photo if the subject sits behind it. |
 | punch | text, at, dur (1.2), color, size | 1-2 per part, dead-centre over dimmed blur, shake |
-| box | text, x, y, size, color, bar, font, anchor | plain label in a black box |
-| pop | text, x, y, size, color (accent2), rot | spring-in keyword box + shake |
+| box | text, x, y, size, color, bar, font, anchor, boxless (shadow-only text) | plain label in a black box |
+| pop | text, x, y, size, color (accent2), rot, boxless | spring-in keyword box + shake |
 | stamp | text, sub, x, y, size, rot, color (loss) | slam + shake + flash |
 | counter | same fields as the counter shot + x, y | number over any shot |
 | source | text, x, y, size | small source / ILLUSTRATIVE plate |
@@ -97,3 +97,4 @@ Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incom
 | dots (layer) | x, y, n, cols, r, gap, at, legend, groups [{count, color, at, label, label_x, label_y}], scatter, seed | waffle / seat-style dot grid, groups recolour with a pop |
 | text (layer) | text, x, y, size, color, font, at, until, anchor | dark text on the board |
 `meter` also takes `light: true` for a white panel on boards.
+`board` styles: ledger | guilloche (banknote engraving, used in Rupee/Gold) | frosted (bg_img blurred) | market | mesh | marble | grid. `bars` items take color2 (gradient bottom) and text_color; `meter` light:true + left_label_color/right_label_color.

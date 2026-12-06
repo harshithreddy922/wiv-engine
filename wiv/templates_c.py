@@ -28,6 +28,37 @@ def _rounded(w, h, r, fill, outline=None, ow=0):
     return im
 
 
+def _shade(c, f):
+    return tuple(int(clamp(v * f, 0, 255)) for v in c)
+
+
+def _grad_rounded(w, h, r, c_top, c_bot, sheen=True):
+    """rounded rect with vertical gradient, soft top sheen and a darker bottom edge"""
+    w, h = int(max(2, w)), int(max(2, h))
+    g = np.linspace(0, 1, h)[:, None, None]
+    a = np.array(c_top, np.float32) * (1 - g) + np.array(c_bot, np.float32) * g
+    a = np.repeat(a, w, 1)
+    if sheen:
+        sh = np.exp(-((np.linspace(0, 1, h) - 0.06) / 0.08) ** 2)[:, None, None] * 38
+        a = a + sh
+    rgba = np.concatenate([np.clip(a, 0, 255), np.full((h, w, 1), 255, np.float32)], 2).astype(np.uint8)
+    im = Image.fromarray(rgba, "RGBA")
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w - 1, h - 1], int(r), fill=255)
+    im.putalpha(m)
+    return im
+
+
+def _halo(spr, color=(250, 248, 242), r=10, strength=2.2):
+    """light halo behind dark text so patterned boards never cut through it, + faint drop shadow"""
+    return K.glow(K.shadow(spr, 6, (0, 3), 0.18), r, color, strength)
+
+
+def _drop(spr, r=8, off=4, op=0.45):
+    """dark soft drop shadow (white text on colour / photos)"""
+    return K.shadow(spr, r, (0, off), op)
+
+
 def _num(v, d, grouping):
     return K.inr(v, d) if grouping == "indian" else (f"{v:,.{d}f}" if d else f"{int(round(v)):,}")
 
@@ -355,13 +386,120 @@ def _ledger_bg(w, h, paper, rule, margin):
     return np.clip(base * v[..., None] * light[..., None], 0, 1)
 
 
+@lru_cache(None)
+def _style_bg(style, w, h, img_n=None):
+    """richer board backdrops: frosted (blurred real photo, washed light), guilloche (banknote engraving),
+    market (faint candlesticks + bokeh), mesh (soft colour aurora)"""
+    import cv2
+    k = w / 1920
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    X, Y = xx / w, yy / h
+    rng = np.random.default_rng(21)
+    if style == "frosted":
+        ph = K.cover(K.photo(img_n if img_n is not None else 1, "none"), 1.15, 0.5, 0.5, w, h)
+        ph = cv2.GaussianBlur(ph, (0, 0), 20 * k)
+        ph = np.clip((ph - ph.mean()) * 1.35 + ph.mean() + 0.12, 0, 1)
+        cream = np.array([0.98, 0.96, 0.93], np.float32)
+        a = ph * 0.62 + cream * 0.38
+        a = a + 0.08 * np.exp(-(((X - 0.25) / 0.35) ** 2 + ((Y - 0.2) / 0.45) ** 2))[..., None]
+        # glass streak highlights
+        streak = np.exp(-((X - 0.62 + 0.35 * (Y - 0.5)) / 0.04) ** 2) * 0.08
+        a = a + streak[..., None]
+    elif style == "guilloche":
+        a = np.ones((h, w, 3), np.float32) * np.array([0.93, 0.965, 0.95], np.float32)
+        a = a * (1 - 0.06 * np.exp(-(((X - 0.5) / 0.5) ** 2 + ((Y - 0.5) / 0.6) ** 2)))[..., None] + 0.03
+        lay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(lay)
+        for cxp, cyp, R0, n, colr in ((0.86, 0.28, 300, 60, (20, 140, 125)), (0.1, 0.9, 260, 55, (225, 105, 85)), (0.5, 1.25, 520, 40, (60, 130, 160))):
+            for j in range(n):
+                pts = []
+                R = (R0 + j * 7) * k
+                for q in range(0, 721):
+                    th = q / 720 * 2 * math.pi
+                    rr = R * (1 + 0.06 * math.sin(12 * th + j * 0.35) + 0.03 * math.sin(31 * th))
+                    pts.append((cxp * w + rr * math.cos(th), cyp * h + rr * math.sin(th)))
+                d.line(pts, fill=colr + (95,), width=max(1, int(2 * k)))
+        for j in range(26):   # long engraved wave bands
+            yb = (0.08 + j * 0.035) * h
+            pts = [(x, yb + 14 * k * math.sin(x / (40 * k) + j * 0.6) + 8 * k * math.sin(x / (13 * k))) for x in range(0, w, max(2, int(4 * k)))]
+            d.line(pts, fill=(30, 120, 115, 45), width=max(1, int(1.5 * k)))
+        a = a * 255
+        im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
+        im.alpha_composite(lay)
+        a = np.asarray(im.convert("RGB")).astype(np.float32) / 255
+    elif style == "market":
+        top, bot = np.array([0.95, 0.97, 0.97]), np.array([0.99, 0.94, 0.89])
+        a = (top * (1 - Y[..., None]) + bot * Y[..., None]).astype(np.float32)
+        lay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(lay)
+        price = 0.45
+        bw = 34 * k
+        for i in range(int(w / (bw * 1.7))):
+            o = price
+            price = clamp(price + rng.normal(0.006, 0.035), 0.2, 0.8)
+            c = (20, 160, 120) if price < o else (230, 92, 70)
+            x = i * bw * 1.7 + bw
+            y0, y1 = sorted([h * (1.05 - o * 1.0), h * (1.05 - price * 1.0)])
+            d.line([(x + bw / 2, y0 - 30 * k), (x + bw / 2, y1 + 30 * k)], fill=c + (110,), width=max(1, int(3 * k)))
+            d.rectangle([x, y0, x + bw, max(y1, y0 + 6 * k)], fill=c + (120,))
+        lay = lay.filter(ImageFilter.GaussianBlur(5 * k))
+        gl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(gl)
+        for yv in range(int(80 * k), h, int(120 * k)):
+            gd.line([(0, yv), (w, yv)], fill=(30, 60, 70, 28), width=max(1, int(2 * k)))
+        lay.alpha_composite(gl)
+        bok = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        bd = ImageDraw.Draw(bok)
+        for _ in range(26):
+            r = rng.uniform(20, 90) * k
+            x, y = rng.uniform(0, w), rng.uniform(0, h)
+            bd.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, int(rng.uniform(40, 110))))
+        bok = bok.filter(ImageFilter.GaussianBlur(10 * k))
+        im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).convert("RGBA")
+        im.alpha_composite(lay)
+        im.alpha_composite(bok)
+        a = np.asarray(im.convert("RGB")).astype(np.float32) / 255
+    elif style == "marble":
+        def fbm(sc, oc=5, seed=3):
+            r_ = np.random.default_rng(seed)
+            out = np.zeros((h, w), np.float32)
+            amp = 1.0
+            for o in range(oc):
+                gh, gw = max(2, int(h / sc * 2 ** o)), max(2, int(w / sc * 2 ** o))
+                out += amp * cv2.resize(r_.random((gh, gw)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
+                amp *= 0.5
+            return out / 1.9
+        n1 = fbm(700 * k, 6, 3)
+        v = np.abs(np.sin((X * 3.0 + Y * 5.5 + n1 * 6.5) * math.pi))
+        vein = cv2.GaussianBlur(np.clip(1 - v / 0.16, 0, 1) ** 2.2, (0, 0), 3 * k) * 0.8
+        v2 = np.abs(np.sin((X * 7 - Y * 2 + fbm(260 * k, 5, 9) * 9) * math.pi))
+        vein2 = cv2.GaussianBlur(np.clip(1 - v2 / 0.05, 0, 1), (0, 0), 1.5 * k) * 0.45
+        base_c = np.array([0.965, 0.955, 0.94], np.float32)
+        a = np.ones((h, w, 3), np.float32) * base_c * (0.97 + 0.05 * fbm(300 * k, 4, 5))[..., None]
+        a = a - vein[..., None] * np.array([0.30, 0.27, 0.22]) - vein2[..., None] * np.array([0.18, 0.15, 0.10])
+        gold = np.clip(1 - v / 0.015, 0, 1) * (n1 > 0.55)
+        a = a * (1 - 0.6 * gold[..., None]) + np.array([0.84, 0.66, 0.32]) * 0.6 * gold[..., None]
+        a = a * (1 - 0.12 * (((X - 0.45) * 1.4) ** 2 + ((Y - 0.4) * 1.6) ** 2))[..., None] + 0.03 * np.exp(-(((X - 0.3) / 0.3) ** 2 + ((Y - 0.2) / 0.4) ** 2))[..., None]
+    else:   # mesh aurora
+        a = np.ones((h, w, 3), np.float32) * np.array([0.98, 0.96, 0.93], np.float32)
+        for gx, gy, rx, ry, c in ((0.1, 0.15, 0.45, 0.55, (0.45, 0.86, 0.74)), (0.88, 0.2, 0.4, 0.5, (1.0, 0.74, 0.6)),
+                                  (0.55, 1.0, 0.55, 0.42, (0.55, 0.78, 0.95)), (0.98, 0.95, 0.3, 0.35, (1.0, 0.6, 0.58))):
+            g = np.exp(-(((X - gx) / rx) ** 2 + ((Y - gy) / ry) ** 2))[..., None]
+            a = a * (1 - 0.95 * g) + np.array(c, np.float32) * 0.95 * g
+    n = rng.normal(0, 0.012, (h, w, 1)).astype(np.float32)
+    return np.clip(a + n, 0, 1)
+
+
 def shot_board(s, t, cx):
     """light grid board.  tint (#hex bg), glow [c1, c2], zoom [a,b], cards [{img, x, y, w, h, at, rot, focus, until}],
     tag {text, at, bar}  (dark slate label top-left).  Add pill / bars / dots / trend / meter layers with px coords."""
     k = K.W / 1920
     tint = col(s.get("tint", "#EEF3F1"))
     g1, g2 = [col(c) for c in s.get("glow", ["accent", "loss"])]
-    if s.get("style", "ledger") == "ledger":
+    st = s.get("style", "ledger")
+    if st in ("frosted", "guilloche", "market", "mesh", "marble"):
+        a = _style_bg(st, K.W, K.H, s.get("bg_img"))
+    elif st == "ledger":
         a = _ledger_bg(K.W, K.H, col(s.get("paper", "#F5F0E6")), col(s.get("rule", "#BFD9D6")), col(s.get("margin", "#E58A7C")))
     else:
         a = _board_bg(K.W, K.H, tint, g1, g2)
@@ -419,20 +557,20 @@ def layer_pill(img, L, t, cx):
     else:
         txt = L["text"]
     size = L.get("size", 130)
-    tx = K.text(txt, "number", size, fg, track=3)
-    w = max(L.get("w", 0), tx.width + 70)
-    h = tx.height + 10
-    pill = _rounded(w, h, int(h * 0.32), c + (255,))
+    tx = _drop(K.text(txt, "number", size, fg, track=3), 6, 4, 0.35)
+    w = max(L.get("w", 0), tx.width + 50)
+    h = tx.height - 10
+    pill = _grad_rounded(w, h, int(h * 0.32), _shade(c, 1.12), _shade(c, 0.82))
     pill.alpha_composite(tx, ((w - tx.width) // 2, (h - tx.height) // 2))
-    pill = K.shadow(pill, 18, (0, 12), 0.25)
+    pill = K.shadow(pill, 20, (0, 14), 0.32)
     X, Y = L.get("x", 960), L.get("y", 160)
     K.put(img, pill, X, Y, min(1, p), min(1, p) * fade)
     if L.get("sub"):
         ts = cx.R(L.get("sub_at"), ta + 0.35)
         if t >= ts:
             ps = eo(prog(t, ts, 0.35))
-            st = K.text(L["sub"], "label", L.get("sub_size", 50), fg, track=3)
-            sp = _rounded(max(w * 0.92, st.width + 60), st.height + 6, 22, c + (235,))
+            st = _drop(K.text(L["sub"], "label", L.get("sub_size", 50), fg, track=3), 4, 2, 0.3)
+            sp = _grad_rounded(max(w * 0.92, st.width + 60), st.height + 6, 22, _shade(c, 1.08), _shade(c, 0.85))
             sp.alpha_composite(st, ((sp.width - st.width) // 2, 3))
             K.put(img, K.shadow(sp, 12, (0, 8), 0.2), X, Y + h / 2 + st.height / 2 + 20 + 12 * (1 - ps), 1, ps * fade)
     if ta not in cx.hits and L.get("shake", False):
@@ -451,21 +589,26 @@ def layer_bars(img, L, t, cx):
     mx = L.get("max", max(i["value"] for i in items))
     k = K.W / 1920
     d = ImageDraw.Draw(img)
+    d.line([((X0 - 30) * k, Y * k), ((X0 + W_ + 30) * k, Y * k)], fill=INK + (220,), width=max(1, int(4 * k)))
     for j, it in enumerate(items):
         ta = cx.R(it.get("at"), cx.t0 + 0.2 + 0.25 * j)
         p = eo5(prog(t, ta, 0.7))
         if p <= 0:
             continue
         c = col(it.get("color", "accent"))
-        hh = H_ * it["value"] / mx * p
+        c2 = col(it["color2"]) if it.get("color2") else _shade(c, 0.62)
+        hh = max(4, H_ * it["value"] / mx * p)
         x0 = X0 + j * (bw + gap)
-        d.rounded_rectangle([x0 * k, (Y - hh) * k, (x0 + bw) * k, Y * k], int(18 * k), fill=c + (255,))
-        lab = K.text(it.get("label", ""), "label", 40, INK, track=3)
-        K.put(img, lab, x0 + bw / 2, Y + 40, 1, min(1, p * 2))
+        bar = _grad_rounded(bw * k, hh * k, 18 * k, _shade(c, 1.1), c2)
+        # flat bottom: paste over a square-cornered strip
+        bar = K.shadow(bar, int(18 * k), (int(6 * k), int(10 * k)), 0.30)
+        K.put(img, bar, x0 + bw / 2 + 0, Y - hh / 2 + 6, 1 / k, 1.0)
+        tc = col(it["text_color"]) if it.get("text_color") else _shade(c2, 0.95)
+        lab = _halo(K.text(it.get("label", ""), "label", 40, INK, track=3))
+        K.put(img, lab, x0 + bw / 2, Y + 42, 1, min(1, p * 2))
         if it.get("text"):
-            tt = K.text(it["text"], "number", L.get("size", 76), c, track=2)
+            tt = _halo(K.text(it["text"], "number", L.get("size", 76), tc, track=2), (252, 250, 245), 14, 2.6)
             K.put(img, tt, x0 + bw / 2, Y - hh - 55, 1, eo(prog(t, ta + 0.4, 0.3)))
-    d.line([((X0 - 30) * k, Y * k), ((X0 + W_ + 30) * k, Y * k)], fill=INK + (200,), width=max(1, int(4 * k)))
 
 
 def layer_dots(img, L, t, cx):
@@ -507,18 +650,22 @@ def layer_dots(img, L, t, cx):
             rad = r * (1 + 0.35 * math.sin(math.pi * pf))
         x, y = X0 + cc * (2 * r + gap), Y0 + rr * (2 * r + gap)
         d.ellipse([(x - rad) * k, (y - rad) * k, (x + rad) * k, (y + rad) * k], fill=c + (255,))
-    img.alpha_composite(K.shadow(lay, int(6 * k), (0, int(4 * k)), 0.12) if False else lay)
+    sh = lay.filter(ImageFilter.GaussianBlur(5 * k))
+    sh = Image.merge("RGBA", (*[Image.new("L", sh.size, 0)] * 3, sh.getchannel("A").point(lambda v: int(v * 0.28))))
+    img.alpha_composite(sh, (0, int(5 * k)))
+    img.alpha_composite(lay)
     for g in L.get("groups", []):
         if g.get("label"):
             tg = cx.R(g.get("at"))
             pl = eo(prog(t, tg + 0.25, 0.35))
             if pl > 0:
-                spr = K.box(g["label"], "label", g.get("label_size", 44), (255, 255, 255), 24, 10, 0, 3)
-                bg = _rounded(spr.width, spr.height, 14, col(g.get("color", "loss")) + (255,))
+                spr = _drop(K.box(g["label"], "label", g.get("label_size", 44), (255, 255, 255), 24, 10, 0, 3), 4, 2, 0.3)
+                cc_ = col(g.get("color", "loss"))
+                bg = _grad_rounded(spr.width, spr.height, 14, _shade(cc_, 1.1), _shade(cc_, 0.8))
                 bg.alpha_composite(spr)
                 K.put(img, K.shadow(bg, 12, (0, 8), 0.2), g.get("label_x", 960), g.get("label_y", 200) + 12 * (1 - pl), 1, pl)
     if L.get("legend"):
-        lg = K.text(L["legend"], "label", 34, INK, track=3)
+        lg = _halo(K.text(L["legend"], "label", 34, INK, track=3))
         K.put(img, lg, L.get("x", 960), Y0 + H_ + 10, 1, eo(prog(t, ta + 0.3, 0.4)))
 
 
@@ -530,8 +677,8 @@ def layer_text(img, L, t, cx):
         return
     tb = cx.R(L.get("until"), None)
     p *= T._fade(t, ta, tb, 0.01) if tb else 1
-    spr = K.text(L["text"], L.get("font", "label"), L.get("size", 48), col(L["color"]) if L.get("color") else INK,
-                 track=L.get("track", 3))
+    spr = _halo(K.text(L["text"], L.get("font", "label"), L.get("size", 48), col(L["color"]) if L.get("color") else INK,
+                       track=L.get("track", 3)))
     K.put(img, spr, L.get("x", 960), L.get("y", 540) + 14 * (1 - p), 1, p, anchor=L.get("anchor", "c"))
 
 
