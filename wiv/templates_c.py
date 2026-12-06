@@ -181,7 +181,11 @@ def layer_meter(img, L, t, cx):
     X, Y, w = L.get("x", 960), L.get("y", 780), L.get("w", 1300)
     h = 230
     lo, hi = L["scale"]
-    panel = _rounded(int(w * k), int(h * k), int(28 * k), (6, 22, 26, 205), (255, 255, 255, 40), max(1, int(2 * k)))
+    light = L.get("light", False)
+    LN = (40, 52, 58) if light else (230, 236, 232)
+    LB = (90, 102, 108) if light else (200, 210, 206)
+    panel = _rounded(int(w * k), int(h * k), int(28 * k), (255, 255, 255, 245) if light else (6, 22, 26, 205),
+                     (30, 42, 48, 30) if light else (255, 255, 255, 40), max(1, int(2 * k)))
     img_p = panel
     d = ImageDraw.Draw(img_p)
     x0, x1, yl = 70 * k, (w - 70) * k, 150 * k
@@ -196,17 +200,17 @@ def layer_meter(img, L, t, cx):
         xb = lerp(xa, xb, ps)
         d.rectangle([min(xa, xb), yl - 30 * k, max(xa, xb), yl + 30 * k], fill=sc + (95,))
         d.line([(min(xa, xb), yl - 30 * k), (max(xa, xb), yl - 30 * k)], fill=sc + (255,), width=max(1, int(3 * k)))
-    d.line([(x0, yl), (x1, yl)], fill=(230, 236, 232, 255), width=max(1, int(4 * k)))
+    d.line([(x0, yl), (x1, yl)], fill=LN + (255,), width=max(1, int(4 * k)))
     step = L.get("ticks", 1)
     n = int(round(abs(hi - lo) / step))
     for i in range(n + 1):
         v = lo + (hi - lo) * i / n
         xx = xof(v)
-        d.line([(xx, yl - 18 * k), (xx, yl + 18 * k)], fill=(230, 236, 232, 255), width=max(1, int(3 * k)))
-        lab = K.text(f"{v:g}", "label", int(30 * k), (200, 210, 206), track=1)
+        d.line([(xx, yl - 18 * k), (xx, yl + 18 * k)], fill=LN + (255,), width=max(1, int(3 * k)))
+        lab = K.text(f"{v:g}", "label", int(30 * k), LB, track=1)
         img_p.alpha_composite(lab, (int(xx - lab.width / 2), int(yl + 22 * k)))
     if L.get("title"):
-        tt = K.text(L["title"], "label", int(30 * k), col("text"), track=int(5 * k))
+        tt = K.text(L["title"], "label", int(30 * k), LN if light else col("text"), track=int(5 * k))
         img_p.alpha_composite(tt, (int(x0 - 18 * k), int(16 * k)))
     for side, key in ((0, "left_label"), (1, "right_label")):
         if L.get(key):
@@ -284,3 +288,224 @@ def layer_trend(img, L, t, cx):
 
 
 T.LAYERS.update(pricetag=layer_pricetag, sms=layer_sms, meter=layer_meter, trend=layer_trend)
+
+
+# ================================================================== LIGHT DATA BOARD (mix of infographic + real photos)
+INK = (30, 42, 48)          # slate text on light board
+MUTED = (150, 162, 168)     # grey dots / scale
+
+
+@lru_cache(None)
+def _board_bg(w, h, tint, glow1, glow2):
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    base = np.ones((h, w, 3), np.float32) * (np.array(tint, np.float32) / 255)
+    for (gx, gy, c, r) in ((0.18, 0.25, glow1, 0.32), (0.85, 0.8, glow2, 0.3)):
+        g = np.exp(-(((xx / w - gx) / r) ** 2 + ((yy / h - gy) / (r * 1.3)) ** 2))[..., None]
+        base = base * (1 - 0.22 * g) + (np.array(c, np.float32) / 255) * 0.22 * g
+    k = w / 1920
+    step = int(88 * k)
+    for x in range(0, w, step):
+        base[:, x:x + max(1, int(2 * k))] *= 0.955
+    for y in range(0, h, step):
+        base[y:y + max(1, int(2 * k)), :] *= 0.955
+    return np.clip(base, 0, 1)
+
+
+def _photo_card(n, w, h, focus=(0.5, 0.5), border=10):
+    return _photo_card_k(n, w, h, focus, border, K.W)
+
+
+@lru_cache(None)
+def _photo_card_k(n, w, h, focus, border, kw):
+    k = kw / 1920
+    w2, h2 = int(w * k), int(h * k)
+    pic = K.cover(K.photo(n), 1.0, focus[0], focus[1], w2, h2)
+    p = K.to_img(pic)
+    m = Image.new("L", p.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, p.width - 1, p.height - 1], int(22 * k), fill=255)
+    p.putalpha(m)
+    b = int(border * k)
+    im = _rounded(w2 + 2 * b, h2 + 2 * b, int(28 * k), (255, 255, 255, 255))
+    im.alpha_composite(p, (b, b))
+    return K.shadow(im, int(26 * k), (0, int(18 * k)), 0.28)
+
+
+def shot_board(s, t, cx):
+    """light grid board.  tint (#hex bg), glow [c1, c2], zoom [a,b], cards [{img, x, y, w, h, at, rot, focus, until}],
+    tag {text, at, bar}  (dark slate label top-left).  Add pill / bars / dots / trend / meter layers with px coords."""
+    k = K.W / 1920
+    tint = col(s.get("tint", "#EEF3F1"))
+    g1, g2 = [col(c) for c in s.get("glow", ["accent", "loss"])]
+    a = _board_bg(K.W, K.H, tint, g1, g2)
+    img = K.to_img(a)
+    for c in s.get("cards", []):
+        ta = cx.R(c.get("at"), cx.t0)
+        tb = cx.R(c.get("until"), None)
+        p = eo5(prog(t, ta, 0.5))
+        if p <= 0:
+            continue
+        fo = 1 - eo(prog(t, tb - 0.3, 0.3)) if tb else 1
+        spr = _photo_card(c["img"], c.get("w", 640), c.get("h", 420), tuple(c.get("focus", (0.5, 0.5))))
+        K.put(img, spr, c.get("x", 960), c.get("y", 540) + 80 * (1 - p), (1 / k) * lerp(0.92, 1.0, p), p * fo,
+              rot=lerp(c.get("rot", 0) + 4, c.get("rot", 0), p))
+    if s.get("tag"):
+        tg = s["tag"]
+        ta = cx.R(tg.get("at"), cx.t0 + 0.1)
+        p = eo(prog(t, ta, 0.35))
+        spr = K.box(tg["text"], "label", tg.get("size", 46), (255, 255, 255), 26, 14, 230, 3, col(tg.get("bar", "accent")))
+        spr = _slate(spr)
+        K.put(img, spr, 70 + 30 * (1 - p), 72, 1, p, anchor="tl")
+    out = K.to_arr(img)
+    z = _pair(s.get("zoom"), (1.0, 1.04))
+    return K.cover(out, lerp(*z, cx.e(t)), *s.get("focus", [0.5, 0.5]))
+
+
+def _slate(spr):
+    """recolour a K.box (black bg) to dark slate"""
+    a = np.array(spr).astype(np.float32)
+    bgm = (a[..., :3].sum(2) < 40) & (a[..., 3] > 0)
+    a[bgm, 0], a[bgm, 1], a[bgm, 2] = 52, 62, 70
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
+
+
+def _pair(v, d):
+    return (v, v) if isinstance(v, (int, float)) else tuple(v) if v else d
+
+
+def layer_pill(img, L, t, cx):
+    """big rounded pill with a rolling number (value [a,b]) or text, + optional sub pill.
+    x, y, size, color (pill fill), fg, prefix, suffix, decimals, grouping, at, until, sub, sub_at, w (min width)"""
+    ta = cx.R(L.get("at"), cx.t0 + 0.2)
+    if t < ta:
+        return
+    tb = cx.R(L.get("until"), ta + 1.0)
+    tz = cx.R(L.get("hide"), None)
+    fade = T._fade(t, ta, tz, 0.01) if tz else 1.0
+    p = max(0.01, spring(t, ta, 9, 15))
+    c = col(L.get("color", "accent"))
+    fg = col(L.get("fg", "white"))
+    if "value" in L:
+        v0, v1 = L["value"]
+        v = K.roll(t, ta, tb, v0, v1, L.get("decimals", 0))
+        txt = f"{L.get('prefix', '')}{_num(v, L.get('decimals', 0), L.get('grouping', 'indian'))}{L.get('suffix', '')}"
+    else:
+        txt = L["text"]
+    size = L.get("size", 130)
+    tx = K.text(txt, "number", size, fg, track=3)
+    w = max(L.get("w", 0), tx.width + 70)
+    h = tx.height + 10
+    pill = _rounded(w, h, int(h * 0.32), c + (255,))
+    pill.alpha_composite(tx, ((w - tx.width) // 2, (h - tx.height) // 2))
+    pill = K.shadow(pill, 18, (0, 12), 0.25)
+    X, Y = L.get("x", 960), L.get("y", 160)
+    K.put(img, pill, X, Y, min(1, p), min(1, p) * fade)
+    if L.get("sub"):
+        ts = cx.R(L.get("sub_at"), ta + 0.35)
+        if t >= ts:
+            ps = eo(prog(t, ts, 0.35))
+            st = K.text(L["sub"], "label", L.get("sub_size", 50), fg, track=3)
+            sp = _rounded(max(w * 0.92, st.width + 60), st.height + 6, 22, c + (235,))
+            sp.alpha_composite(st, ((sp.width - st.width) // 2, 3))
+            K.put(img, K.shadow(sp, 12, (0, 8), 0.2), X, Y + h / 2 + st.height / 2 + 20 + 12 * (1 - ps), 1, ps * fade)
+    if ta not in cx.hits and L.get("shake", False):
+        cx.hits.append(ta)
+
+
+def layer_bars(img, L, t, cx):
+    """vertical bars on the board.  x, y (baseline centre), w (total), h (max bar height), max,
+    items [{label, value, color, at, text (shown on top, e.g. '₹1.81 L')}], gap"""
+    items = L["items"]
+    n = len(items)
+    W_, H_ = L.get("w", 700), L.get("h", 520)
+    gap = L.get("gap", 60)
+    bw = (W_ - gap * (n - 1)) / n
+    X0, Y = L.get("x", 960) - W_ / 2, L.get("y", 900)
+    mx = L.get("max", max(i["value"] for i in items))
+    k = K.W / 1920
+    d = ImageDraw.Draw(img)
+    for j, it in enumerate(items):
+        ta = cx.R(it.get("at"), cx.t0 + 0.2 + 0.25 * j)
+        p = eo5(prog(t, ta, 0.7))
+        if p <= 0:
+            continue
+        c = col(it.get("color", "accent"))
+        hh = H_ * it["value"] / mx * p
+        x0 = X0 + j * (bw + gap)
+        d.rounded_rectangle([x0 * k, (Y - hh) * k, (x0 + bw) * k, Y * k], int(18 * k), fill=c + (255,))
+        lab = K.text(it.get("label", ""), "label", 40, INK, track=3)
+        K.put(img, lab, x0 + bw / 2, Y + 40, 1, min(1, p * 2))
+        if it.get("text"):
+            tt = K.text(it["text"], "number", L.get("size", 76), c, track=2)
+            K.put(img, tt, x0 + bw / 2, Y - hh - 55, 1, eo(prog(t, ta + 0.4, 0.3)))
+    d.line([((X0 - 30) * k, Y * k), ((X0 + W_ + 30) * k, Y * k)], fill=INK + (200,), width=max(1, int(4 * k)))
+
+
+def layer_dots(img, L, t, cx):
+    """waffle of n dots in a grid, groups recolour dots (scattered or in order).  x, y (centre), cols, r, gap,
+    base (colour), groups [{count, color, at, label, label_x, label_y}], scatter (true), seed, at (dots appear)"""
+    n, cols = L.get("n", 55), L.get("cols", 11)
+    r, gap = L.get("r", 26), L.get("gap", 18)
+    rows = math.ceil(n / cols)
+    W_ = cols * 2 * r + (cols - 1) * gap
+    H_ = rows * 2 * r + (rows - 1) * gap
+    X0, Y0 = L.get("x", 960) - W_ / 2 + r, L.get("y", 600) - H_ / 2 + r
+    ta = cx.R(L.get("at"), cx.t0 + 0.2)
+    order = list(range(n))
+    if L.get("scatter", True):
+        np.random.default_rng(L.get("seed", 2)).shuffle(order)
+    colors = [col(L.get("base", MUTED))] * n
+    flip = [None] * n
+    idx = 0
+    for g in L.get("groups", []):
+        tg = cx.R(g.get("at"))
+        for q in range(g["count"]):
+            if idx < n:
+                colors_i = order[idx] if g.get("scatter", True) else idx
+                flip[colors_i] = (tg + 0.012 * q, col(g.get("color", "loss")))
+                idx += 1
+    k = K.W / 1920
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    for i in range(n):
+        rr, cc = divmod(i, cols)
+        p = eo5(prog(t, ta + 0.008 * i, 0.3))
+        if p <= 0:
+            continue
+        c = colors[i]
+        rad = r * p
+        if flip[i] and t >= flip[i][0]:
+            pf = prog(t, flip[i][0], 0.25)
+            c = tuple(int(lerp(a, b, eo(pf))) for a, b in zip(c, flip[i][1]))
+            rad = r * (1 + 0.35 * math.sin(math.pi * pf))
+        x, y = X0 + cc * (2 * r + gap), Y0 + rr * (2 * r + gap)
+        d.ellipse([(x - rad) * k, (y - rad) * k, (x + rad) * k, (y + rad) * k], fill=c + (255,))
+    img.alpha_composite(K.shadow(lay, int(6 * k), (0, int(4 * k)), 0.12) if False else lay)
+    for g in L.get("groups", []):
+        if g.get("label"):
+            tg = cx.R(g.get("at"))
+            pl = eo(prog(t, tg + 0.25, 0.35))
+            if pl > 0:
+                spr = K.box(g["label"], "label", g.get("label_size", 44), (255, 255, 255), 24, 10, 0, 3)
+                bg = _rounded(spr.width, spr.height, 14, col(g.get("color", "loss")) + (255,))
+                bg.alpha_composite(spr)
+                K.put(img, K.shadow(bg, 12, (0, 8), 0.2), g.get("label_x", 960), g.get("label_y", 200) + 12 * (1 - pl), 1, pl)
+    if L.get("legend"):
+        lg = K.text(L["legend"], "label", 34, INK, track=3)
+        K.put(img, lg, L.get("x", 960), Y0 + H_ + 10, 1, eo(prog(t, ta + 0.3, 0.4)))
+
+
+def layer_text(img, L, t, cx):
+    """plain dark text on the board: text, x, y, size, color (default slate), font, at, anchor"""
+    ta = cx.R(L.get("at"), cx.t0 + 0.15)
+    p = eo(prog(t, ta, 0.35))
+    if p <= 0:
+        return
+    tb = cx.R(L.get("until"), None)
+    p *= T._fade(t, ta, tb, 0.01) if tb else 1
+    spr = K.text(L["text"], L.get("font", "label"), L.get("size", 48), col(L["color"]) if L.get("color") else INK,
+                 track=L.get("track", 3))
+    K.put(img, spr, L.get("x", 960), L.get("y", 540) + 14 * (1 - p), 1, p, anchor=L.get("anchor", "c"))
+
+
+T.SHOTS.update(board=shot_board)
+T.LAYERS.update(pill=layer_pill, bars=layer_bars, dots=layer_dots, text=layer_text)

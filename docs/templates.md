@@ -87,3 +87,13 @@ music:
 | trend | pts [[u,v]..] (or px: true), at, dur, color, fill, width, jitter, seed, end_label, label_dx, label_dy, size | glowing market line drawn across a photo, pulsing head dot |
 
 Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incoming lands from 1.3x with blur).
+
+## Light data board (templates_c.py) - mix infographic scenes with photo scenes
+| type | fields | note |
+|---|---|---|
+| board (shot) | tint, glow [c1,c2], zoom, tag {text, at, bar}, cards [{img, x, y, w, h, at, until, rot, focus}] | light grid board, photos as white-bordered cards, slate tag top-left |
+| pill (layer) | text or value [a,b] (rolls), x, y, size, color, fg, prefix, suffix, at, until, sub, sub_at, shake | big rounded number/keyword pill (+ sub pill) |
+| bars (layer) | x, y (baseline), w, h, max, items [{label, value, color, at, text}] | growing bar comparison, values on top |
+| dots (layer) | x, y, n, cols, r, gap, at, legend, groups [{count, color, at, label, label_x, label_y}], scatter, seed | waffle / seat-style dot grid, groups recolour with a pop |
+| text (layer) | text, x, y, size, color, font, at, until, anchor | dark text on the board |
+`meter` also takes `light: true` for a white panel on boards.
