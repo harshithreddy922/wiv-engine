@@ -100,3 +100,4 @@ Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incom
 `board` styles: ledger | guilloche (banknote engraving, used in Rupee/Gold) | frosted (bg_img blurred) | market | mesh | marble | grid. `bars` items take color2 (gradient bottom) and text_color; `meter` light:true + left_label_color/right_label_color.
 | trail (layer) | pts [[x,y]..] px stops, in, times [anchors when coin leaves stop i], dur, lift, color, coin, coin_color | ₹ coin travels along glowing arcs between stops |
 `trend` takes light: true (cream halo label for boards).
+`meter` hide_value: true hides the needle number (use when a pill shows the value). `doc` takes style: guilloche (board backdrop as desk). `trail` takes until.

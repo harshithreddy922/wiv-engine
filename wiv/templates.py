@@ -52,7 +52,11 @@ def shot_photo(s, t, cx):
 def shot_doc(s, t, cx):
     """real document/page sliding onto the desk, highlighter sweeps.  img; hl: [[x0,y0,x1,y1, at, dur?], ...] page
     fractions; side: right|left|bottom; rot; width (px); focus [x,y] (layout fraction to push into); zoom [a,b]"""
-    desk = K.blur(K.desk_arr(), s.get("desk_blur", 0.0)) * s.get("desk_dim", 1.0)
+    if s.get("style") in ("guilloche", "frosted", "market", "mesh", "marble"):
+        import templates_c as C   # board backdrop as the desk
+        desk = C._style_bg(s["style"], K.W, K.H, s.get("bg_img"))
+    else:
+        desk = K.blur(K.desk_arr(), s.get("desk_blur", 0.0)) * s.get("desk_dim", 1.0)
     pin = eo5(prog(t, cx.t0 - 0.1, 0.5))
     page0 = K.page_arr(s["img"])
     pw = s.get("width", 1250)

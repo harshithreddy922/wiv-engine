@@ -259,7 +259,8 @@ def layer_meter(img, L, t, cx):
     img_p.alpha_composite(gl.filter(ImageFilter.GaussianBlur(10 * k)))
     img_p.alpha_composite(gl)
     vt = K.text(f"{L.get('prefix', '₹')}{v:.{L.get('decimals', 2)}f}", "number", int(54 * k), nc, track=1)
-    img_p.alpha_composite(vt, (int(clamp(xn - vt.width / 2, 0, img_p.width - vt.width)), int(yl - 60 * k - vt.height + 8 * k)))
+    if not L.get("hide_value"):
+      img_p.alpha_composite(vt, (int(clamp(xn - vt.width / 2, 0, img_p.width - vt.width)), int(yl - 60 * k - vt.height + 8 * k)))
     if S and S.get("label") and t >= cx.R(S.get("at"), tb) + 0.3:
         pl = eo(prog(t, cx.R(S.get("at"), tb) + 0.3, 0.35))
         st = K.box(S["label"], "label", 34, col(S.get("color", "accent2")), 18, 8, 215, 3)
@@ -701,6 +702,8 @@ def layer_trail(img, L, t, cx):
     k = K.W / 1920
     c = col(L.get("color", "#0E8F7A"))
     if t < cx.R(L.get("in"), times[0] - 0.05):
+        return
+    if L.get("until") and t > cx.R(L["until"]):
         return
 
     def arc(a, b, n=60):
