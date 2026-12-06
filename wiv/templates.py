@@ -128,7 +128,11 @@ def draw_counter(img, t, cx, s, x=960, y=540):
     K.put(img, spr, x, y, sc * min(1, p), min(1, p))
     if s.get("label"):
         lab = K.text(s["label"], "small", 52, col("text"), track=3)
-        K.put(img, K.glow(lab, 14, (0, 0, 0), 1.0), x, y - 170, 1, eo(prog(t, ta - 0.1, 0.35)))
+        if s.get("label_shadow"):   # soft black drop shadow only (no box, no outline)
+            lab = K.glow(K.shadow(lab, 16, (0, 6), 0.95), 22, (0, 0, 0), 1.6)
+        else:
+            lab = K.glow(lab, 14, (0, 0, 0), 1.0)
+        K.put(img, lab, x, y - 170, 1, eo(prog(t, ta - 0.1, 0.35)))
 
 
 # ================================================================== LAYERS

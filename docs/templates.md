@@ -33,7 +33,7 @@ mix: {gap: 11.5, fx_offset: 3}
 | photo | img, zoom [a,b], focus [[x,y],[x,y]] (image fractions, pan), grade (film/dark/mono/none), dim, bloom, desat (true or anchor) | `{type: photo, img: 4, zoom: [1.0, 1.15], focus: [[.5,.6],[.5,.4]]}` |
 | doc | img (page/PDF render), hl [[x0,y0,x1,y1, at, dur?]] page fractions, side right/left/bottom, rot, width, zoom, focus, hl_color | `{type: doc, img: 10, hl: [[.1,.3,.9,.34, "frozen"]]}` |
 | cards | items [{img, label, tag, at}] (1-3), bg (img or desk), stamp {at, on: index} dims the others | `{type: cards, items: [{img: 5, label: KERALA}, {img: 6, label: BIHAR}]}` |
-| counter | img (bg), value [from,to], at, until, prefix, suffix, decimals, label, color, grouping indian/plain | `{type: counter, img: 2, value: [0, 543], at: five, until: seats, label: "Lok Sabha seats"}` |
+| counter | img (bg), value [from,to], at, until, prefix, suffix, decimals, label, label_shadow (soft black shadow, no box), color, grouping indian/plain | `{type: counter, img: 2, value: [0, 543], at: five, until: seats, label: "Lok Sabha seats"}` |
 | map | img (map/earth photo), trails [{from [u,v], to [u,v], at, arc, color}], pins [{at_pt [u,v], label, at}], zoom, focus | `{type: map, img: 7, trails: [{from: [.3,.4], to: [.6,.7], at: delhi}]}` |
 | split | left {img, label, at}, right {img, label, at}, vs (true), at_right, divider | `{type: split, left: {img: 3, label: SOUTH}, right: {img: 4, label: NORTH}}` |
 | cutout | img (bg), fg (NN_cut png), fg_x, fg_h, side, bg_blur, bg_dim | `{type: cutout, img: 8, fg: 09_cut}` |
@@ -91,7 +91,7 @@ Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incom
 ## Light data board (templates_c.py) - mix infographic scenes with photo scenes
 | type | fields | note |
 |---|---|---|
-| board (shot) | tint, glow [c1,c2], zoom, tag {text, at, bar}, cards [{img, x, y, w, h, at, until, rot, focus}] | light grid board, photos as white-bordered cards, slate tag top-left |
+| board (shot) | style (ledger default / grid), paper, rule, margin, tint, glow [c1,c2], zoom, tag {text, at, bar}, cards [{img, x, y, w, h, at, until, rot, focus}] | light grid board, photos as white-bordered cards, slate tag top-left |
 | pill (layer) | text or value [a,b] (rolls), x, y, size, color, fg, prefix, suffix, at, until, sub, sub_at, shake | big rounded number/keyword pill (+ sub pill) |
 | bars (layer) | x, y (baseline), w, h, max, items [{label, value, color, at, text}] | growing bar comparison, values on top |
 | dots (layer) | x, y, n, cols, r, gap, at, legend, groups [{count, color, at, label, label_x, label_y}], scatter, seed | waffle / seat-style dot grid, groups recolour with a pop |

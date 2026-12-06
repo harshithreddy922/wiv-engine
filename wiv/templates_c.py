@@ -330,13 +330,41 @@ def _photo_card_k(n, w, h, focus, border, kw):
     return K.shadow(im, int(26 * k), (0, int(18 * k)), 0.28)
 
 
+@lru_cache(None)
+def _ledger_bg(w, h, paper, rule, margin):
+    """banker's ledger page: ivory paper grain, faint ruled lines, double margin line, soft edge shading"""
+    k = w / 1920
+    rng = np.random.default_rng(11)
+    base = np.ones((h, w, 3), np.float32) * (np.array(paper, np.float32) / 255)
+    fib = rng.normal(0, 1, (h // 3 + 1, w // 3 + 1)).astype(np.float32)
+    import cv2
+    fib = cv2.resize(cv2.GaussianBlur(fib, (0, 0), 1.2), (w, h))
+    base *= (1 + 0.018 * fib[..., None])
+    rc = np.array(rule, np.float32) / 255
+    step = int(64 * k)
+    for y in range(int(150 * k), h, step):
+        t_ = max(1, int(2 * k))
+        base[y:y + t_] = base[y:y + t_] * 0.55 + rc * 0.45
+    mc = np.array(margin, np.float32) / 255
+    for x in (int(118 * k), int(128 * k)):
+        t_ = max(1, int(2 * k))
+        base[:, x:x + t_] = base[:, x:x + t_] * 0.35 + mc * 0.65
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    v = 1 - 0.10 * (((xx / w - 0.5) * 1.6) ** 2 + ((yy / h - 0.45) * 1.8) ** 2)
+    light = 1 + 0.05 * np.exp(-(((xx / w - 0.3) / 0.4) ** 2 + ((yy / h - 0.25) / 0.5) ** 2))
+    return np.clip(base * v[..., None] * light[..., None], 0, 1)
+
+
 def shot_board(s, t, cx):
     """light grid board.  tint (#hex bg), glow [c1, c2], zoom [a,b], cards [{img, x, y, w, h, at, rot, focus, until}],
     tag {text, at, bar}  (dark slate label top-left).  Add pill / bars / dots / trend / meter layers with px coords."""
     k = K.W / 1920
     tint = col(s.get("tint", "#EEF3F1"))
     g1, g2 = [col(c) for c in s.get("glow", ["accent", "loss"])]
-    a = _board_bg(K.W, K.H, tint, g1, g2)
+    if s.get("style", "ledger") == "ledger":
+        a = _ledger_bg(K.W, K.H, col(s.get("paper", "#F5F0E6")), col(s.get("rule", "#BFD9D6")), col(s.get("margin", "#E58A7C")))
+    else:
+        a = _board_bg(K.W, K.H, tint, g1, g2)
     img = K.to_img(a)
     for c in s.get("cards", []):
         ta = cx.R(c.get("at"), cx.t0)
@@ -364,7 +392,7 @@ def _slate(spr):
     """recolour a K.box (black bg) to dark slate"""
     a = np.array(spr).astype(np.float32)
     bgm = (a[..., :3].sum(2) < 40) & (a[..., 3] > 0)
-    a[bgm, 0], a[bgm, 1], a[bgm, 2] = 52, 62, 70
+    a[bgm, 0], a[bgm, 1], a[bgm, 2] = 14, 59, 67
     return Image.fromarray(a.astype(np.uint8), "RGBA")
 
 
