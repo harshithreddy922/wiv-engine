@@ -314,7 +314,8 @@ def layer_trend(img, L, t, cx):
     img.alpha_composite(dot)
     if L.get("end_label") and p >= 0.98:
         pl = max(0.01, spring(t, ta + L.get("dur", 1.0)))
-        spr = K.glow(K.text(L["end_label"], "number", L.get("size", 96), c, track=3), 20, (0, 0, 0), 1.3)
+        spr = K.text(L["end_label"], "number", L.get("size", 96), c, track=3)
+        spr = _halo(spr, (252, 250, 245), 16, 2.6) if L.get("light") else K.glow(spr, 20, (0, 0, 0), 1.3)
         K.put(img, spr, hx + L.get("label_dx", 0), hy + L.get("label_dy", -90), min(1, pl), min(1, pl) * fade)
 
 
@@ -597,18 +598,21 @@ def layer_bars(img, L, t, cx):
             continue
         c = col(it.get("color", "accent"))
         c2 = col(it["color2"]) if it.get("color2") else _shade(c, 0.62)
-        hh = max(4, H_ * it["value"] / mx * p)
+        neg = it["value"] < 0
+        hh = max(4, H_ * abs(it["value"]) / mx * p)
         x0 = X0 + j * (bw + gap)
-        bar = _grad_rounded(bw * k, hh * k, 18 * k, _shade(c, 1.1), c2)
-        # flat bottom: paste over a square-cornered strip
+        if neg:   # money out: bar hangs below the baseline, darker at the bottom
+            bar = _grad_rounded(bw * k, hh * k, 18 * k, _shade(c, 1.05), c2, sheen=False)
+        else:
+            bar = _grad_rounded(bw * k, hh * k, 18 * k, _shade(c, 1.1), c2)
         bar = K.shadow(bar, int(18 * k), (int(6 * k), int(10 * k)), 0.30)
-        K.put(img, bar, x0 + bw / 2 + 0, Y - hh / 2 + 6, 1 / k, 1.0)
+        K.put(img, bar, x0 + bw / 2, (Y + hh / 2 - 6) if neg else (Y - hh / 2 + 6), 1 / k, 1.0)
         tc = col(it["text_color"]) if it.get("text_color") else _shade(c2, 0.95)
         lab = _halo(K.text(it.get("label", ""), "label", 40, INK, track=3))
-        K.put(img, lab, x0 + bw / 2, Y + 42, 1, min(1, p * 2))
+        K.put(img, lab, x0 + bw / 2, (Y - 40) if neg else (Y + 42), 1, min(1, p * 2))
         if it.get("text"):
             tt = _halo(K.text(it["text"], "number", L.get("size", 76), tc, track=2), (252, 250, 245), 14, 2.6)
-            K.put(img, tt, x0 + bw / 2, Y - hh - 55, 1, eo(prog(t, ta + 0.4, 0.3)))
+            K.put(img, tt, x0 + bw / 2, (Y + hh + 50) if neg else (Y - hh - 55), 1, eo(prog(t, ta + 0.4, 0.3)))
 
 
 def layer_dots(img, L, t, cx):
