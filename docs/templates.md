@@ -101,3 +101,5 @@ Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incom
 | trail (layer) | pts [[x,y]..] px stops, in, times [anchors when coin leaves stop i], dur, lift, color, coin, coin_color | ₹ coin travels along glowing arcs between stops |
 `trend` takes light: true (cream halo label for boards).
 `meter` hide_value: true hides the needle number (use when a pill shows the value). `doc` takes style: guilloche (board backdrop as desk). `trail` takes until.
+| splitbar (layer) | x (left), y, w, h, total, in, segs [{value, color, at, dur, label, text, label_side above/below, size}] | one total bar filled part by part (e.g. global crash vs rupee rally) |
+YAML trap: quote anchors that YAML reads as booleans: "on", "off", "yes", "no", "true", "false".

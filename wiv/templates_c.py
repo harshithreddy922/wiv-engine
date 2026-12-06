@@ -747,3 +747,47 @@ def layer_trail(img, L, t, cx):
 
 
 T.LAYERS.update(trail=layer_trail)
+
+
+# ================================================================== SPLIT BAR (one total, filled by parts)
+def layer_splitbar(img, L, t, cx):
+    """horizontal bar of a total split into parts.  x, y (left, centre-y), w, h, total, title, in,
+    segs [{value, color, at, dur, label, label_side (above|below), text (value text)}]"""
+    tin = cx.R(L.get("in"), cx.t0 + 0.15)
+    pin = eo5(prog(t, tin, 0.45))
+    if pin <= 0:
+        return
+    k = K.W / 1920
+    X, Y, W_, H_ = L.get("x", 160), L.get("y", 560), L.get("w", 1200), L.get("h", 150)
+    tot = L["total"]
+    # empty track
+    tr = _rounded(int(W_ * k), int(H_ * k), int(H_ * 0.28 * k), (255, 255, 255, 235), (30, 42, 48, 50), max(1, int(3 * k)))
+    tr = K.shadow(tr, int(16 * k), (0, int(10 * k)), 0.22)
+    K.put(img, tr, X + W_ / 2, Y + 40 * (1 - pin), 1 / k, pin)
+    if L.get("title"):
+        tt = _halo(K.text(L["title"], "label", 40, INK, track=4))
+        K.put(img, tt, X + tt.width / (2 * k), Y - H_ / 2 - 50, 1, pin)
+    x = X
+    for j, s in enumerate(L.get("segs", [])):
+        ta = cx.R(s.get("at"))
+        p = eio(prog(t, ta, s.get("dur", 0.9)))
+        full = W_ * s["value"] / tot
+        if p > 0:
+            c = col(s.get("color", "loss"))
+            ww = max(6, full * p)
+            seg = _grad_rounded(ww * k, (H_ - 16) * k, int((H_ - 16) * 0.24 * k), _shade(c, 1.1), _shade(c, 0.78))
+            K.put(img, seg, x + 8 + ww / 2 - (8 if j else 0), Y, 1 / k, 1.0)
+            if s.get("label"):
+                pl = eo(prog(t, ta + s.get("dur", 0.9) * 0.6, 0.35))
+                lab = _halo(K.text(s["label"], "number", s.get("size", 52), _shade(c, 0.8), track=3), (252, 250, 245), 14, 2.6)
+                up = s.get("label_side", "above") == "above"
+                lx = clamp(x + full / 2, 40 + lab.width / (2 * k), K.W / k - 40 - lab.width / (2 * k))
+                ly, vy = (Y - H_ / 2 - 125, Y - H_ / 2 - 58) if up else (Y + H_ / 2 + 58, Y + H_ / 2 + 125)
+                K.put(img, lab, lx, ly, 1, pl)
+                if s.get("text"):
+                    vt = _halo(K.text(s["text"], "label", 42, INK, track=3))
+                    K.put(img, vt, lx, vy, 1, pl)
+        x += full
+
+
+T.LAYERS.update(splitbar=layer_splitbar)
