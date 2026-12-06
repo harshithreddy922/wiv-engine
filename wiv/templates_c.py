@@ -684,3 +684,59 @@ def layer_text(img, L, t, cx):
 
 T.SHOTS.update(board=shot_board)
 T.LAYERS.update(pill=layer_pill, bars=layer_bars, dots=layer_dots, text=layer_text)
+
+
+# ================================================================== MONEY TRAIL (coin travels along arcs between stops)
+def layer_trail(img, L, t, cx):
+    """pts [[x,y],...] layout px stops; times [t1, t2, ...] when the coin leaves stop i (anchors); dur (per hop);
+    lift (arc height px); color (path); coin (text on coin, '₹'); coin_color"""
+    P = [tuple(p) for p in L["pts"]]
+    times = [cx.R(a) for a in L["times"]]
+    dur = L.get("dur", 0.7)
+    lift = L.get("lift", 160)
+    k = K.W / 1920
+    c = col(L.get("color", "#0E8F7A"))
+    if t < cx.R(L.get("in"), times[0] - 0.05):
+        return
+
+    def arc(a, b, n=60):
+        mx, my = (a[0] + b[0]) / 2, min(a[1], b[1]) - lift
+        return [((1 - u) ** 2 * a[0] + 2 * (1 - u) * u * mx + u * u * b[0],
+                 (1 - u) ** 2 * a[1] + 2 * (1 - u) * u * my + u * u * b[1]) for u in np.linspace(0, 1, n)]
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    head = P[0]
+    for i in range(len(P) - 1):
+        seg = arc(P[i], P[i + 1])
+        # faint dashed guide for the whole hop once the trail has started
+        for j in range(0, len(seg) - 1, 4):
+            d.line([(seg[j][0] * k, seg[j][1] * k), (seg[j + 1][0] * k, seg[j + 1][1] * k)], fill=c + (70,), width=max(1, int(4 * k)))
+        if i < len(times) and t >= times[i]:
+            p = eio(prog(t, times[i], dur))
+            m = max(2, int(len(seg) * p))
+            d.line([(x * k, y * k) for x, y in seg[:m]], fill=c + (255,), width=max(1, int(7 * k)), joint="curve")
+            head = seg[m - 1]
+    g = lay.filter(ImageFilter.GaussianBlur(8 * k))
+    img.alpha_composite(g)
+    img.alpha_composite(lay)
+    # stop markers
+    for i, pnt in enumerate(P):
+        reached = i == 0 or (i - 1 < len(times) and t >= times[i - 1] + dur)
+        r = (14 if reached else 9) * k
+        mk = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(mk).ellipse([pnt[0] * k - r, pnt[1] * k - r, pnt[0] * k + r, pnt[1] * k + r],
+                                    fill=(c if reached else (170, 180, 182)) + (255,), outline=(255, 255, 255, 255), width=max(1, int(4 * k)))
+        img.alpha_composite(mk)
+    # the coin
+    cc = col(L.get("coin_color", "#1DB386"))
+    R = int(46 * k)
+    coin = _grad_rounded(2 * R, 2 * R, R, _shade(cc, 1.15), _shade(cc, 0.75))
+    ImageDraw.Draw(coin).ellipse([3, 3, 2 * R - 4, 2 * R - 4], outline=(255, 255, 255, 200), width=max(1, int(3 * k)))
+    tx = _drop(K.text(L.get("coin", "₹"), "number", int(56 * k), (255, 255, 255)), 3, 2, 0.4)
+    coin.alpha_composite(tx, (R - tx.width // 2, R - tx.height // 2))
+    coin = K.shadow(coin, int(12 * k), (0, int(8 * k)), 0.35)
+    spin = math.sin(t * 6) * 0.08
+    K.put(img, coin, head[0], head[1], (1 / k) * (1 + spin), 1.0)
+
+
+T.LAYERS.update(trail=layer_trail)

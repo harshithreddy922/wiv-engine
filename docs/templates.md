@@ -98,3 +98,4 @@ Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incom
 | text (layer) | text, x, y, size, color, font, at, until, anchor | dark text on the board |
 `meter` also takes `light: true` for a white panel on boards.
 `board` styles: ledger | guilloche (banknote engraving, used in Rupee/Gold) | frosted (bg_img blurred) | market | mesh | marble | grid. `bars` items take color2 (gradient bottom) and text_color; `meter` light:true + left_label_color/right_label_color.
+| trail (layer) | pts [[x,y]..] px stops, in, times [anchors when coin leaves stop i], dur, lift, color, coin, coin_color | ₹ coin travels along glowing arcs between stops |
