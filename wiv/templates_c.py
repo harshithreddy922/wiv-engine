@@ -104,7 +104,7 @@ def layer_pricetag(img, L, t, cx):
     c0, c1 = (40, 44, 46), col(L.get("color_end", "accent"))
     c_dark = tuple(int(lerp(a, b * 0.55, done)) for a, b in zip(c0, c1))
     s_title = K.text(L.get("title", ""), "label", int(34 * k), (110, 100, 86), track=int(4 * k))
-    s_num = K.text(f"{L.get('prefix', '₹')}{_num(val, 0, L.get('grouping', 'indian'))}", "number", int(118 * k), c_dark,
+    s_num = K.text(f"{L.get('prefix', '₹')}{_num(val, 0, L.get('grouping', 'indian'))}{L.get('suffix', '')}", "number", int(118 * k), c_dark,
                    track=int(2 * k))
     xc = int(h * 0.32 * k) + (tag.width - int(h * 0.32 * k)) // 2 + int(10 * k)
     sc = min(1.0, (tag.width - int(h * 0.32 * k) - int(60 * k)) / s_num.width)
