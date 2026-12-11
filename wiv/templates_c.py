@@ -791,3 +791,120 @@ def layer_splitbar(img, L, t, cx):
 
 
 T.LAYERS.update(splitbar=layer_splitbar)
+
+
+# ================================================================== LOAN GAUGE (gold loan LTV)
+def _ltv_dial(r, frac, limit, ccur, k, t_blink=0.0):
+    """semicircle dial 0..100 %, filled arc up to frac, dashed limit mark. r = radius px (already scaled)"""
+    S = 2
+    R = int(r * S)
+    pad = int(40 * k * S)
+    W_, H_ = 2 * R + 2 * pad, R + 2 * pad
+    im = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    cx_, cy_ = W_ // 2, R + pad
+    th = int(46 * k * S)
+    box = [cx_ - R, cy_ - R, cx_ + R, cy_ + R]
+    d.arc(box, 180, 360, fill=(214, 222, 220, 255), width=th)                     # track
+    if frac > 0.002:
+        a1 = 180 + 180 * min(1.0, frac)
+        lim_a = 180 + 180 * limit
+        d.arc(box, 180, min(a1, lim_a), fill=(43, 211, 159, 255), width=th)      # safe part (mint)
+        if a1 > lim_a:
+            d.arc(box, lim_a, a1, fill=ccur + (255,), width=th)                   # over the limit (coral)
+    # limit mark: dashed radial line through the track
+    la = math.radians(180 + 180 * limit)
+    for i in range(7):
+        r0 = R - th * 0.9 + i * th * 0.32
+        r1 = r0 + th * 0.18
+        d.line([(cx_ + r0 * math.cos(la), cy_ + r0 * math.sin(la)), (cx_ + r1 * math.cos(la), cy_ + r1 * math.sin(la))],
+               fill=(30, 42, 48, 255), width=int(5 * k * S))
+    # needle
+    na = math.radians(180 + 180 * min(1.0, frac))
+    nl = R - th * 0.5
+    nc = ccur if frac > limit + 0.005 else (30, 42, 48)
+    d.line([(cx_, cy_), (cx_ + nl * math.cos(na), cy_ + nl * math.sin(na))], fill=nc + (255,), width=int(10 * k * S))
+    hr = int(22 * k * S)
+    d.ellipse([cx_ - hr, cy_ - hr, cx_ + hr, cy_ + hr], fill=nc + (255,))
+    im = im.resize((W_ // S, H_ // S), Image.LANCZOS)
+    return im, (cx_ // S, cy_ // S), (la, R / S)
+
+
+def layer_loangauge(img, L, t, cx):
+    """gold-loan LTV panel for light boards.  x, y (panel centre), in, gold [from, to] (lakh), loan (lakh),
+    gold_at, loan_at, dial_at (needle sweeps 0 -> loan/gold), fall_at, fall_until (gold value from -> to),
+    limit (0.75), limit_label ('RBI LIMIT 75%'), max (bar scale, lakh), bar_w, dial_r.
+    The dial always shows loan / gold, so it turns coral by itself once the gold bar shrinks."""
+    tin = cx.R(L.get("in"), cx.t0 + 0.15)
+    pin = eo5(prog(t, tin, 0.45))
+    if pin <= 0:
+        return
+    k = K.W / 1920
+    X, Y = L.get("x", 1330), L.get("y", 600)
+    BW = L.get("bar_w", 640)
+    mx = L.get("max", 16)
+    g0, g1 = L["gold"]
+    loan = L["loan"]
+    lim = L.get("limit", 0.75)
+    RED = col("loss")
+    tfa, tfb = cx.R(L.get("fall_at"), 1e9), cx.R(L.get("fall_until"), None)
+    tfb = tfb if tfb is not None else tfa + 1.2
+    pf = eio(prog(t, tfa, tfb - tfa))
+    gold = lerp(g0, g1, pf)
+    lx = X - BW / 2 - 40                      # left edge of bars (layout px)
+    rows = [("GOLD VALUE", L.get("gold_at"), gold, "#2BD39F", "#0A7A5A", 0),
+            ("LOAN", L.get("loan_at"), loan, "#3E7480", "#173B43", 1)]
+    y0 = Y - 330
+    for lab, at, val, c1, c2, j in rows:
+        ta = cx.R(at, tin + 0.2 + 0.3 * j)
+        p = eo5(prog(t, ta, 0.7))
+        yy = y0 + j * 150
+        tl = _halo(K.text(lab, "label", 34, INK, track=4))
+        K.put(img, tl, lx + tl.width / (2 * k), yy - 62, 1, pin)
+        trk = _rounded(int(BW * k), int(70 * k), int(20 * k), (255, 255, 255, 200), (30, 42, 48, 40), max(1, int(2 * k)))
+        K.put(img, trk, lx + BW / 2, yy, 1 / k, pin)
+        if p <= 0:
+            continue
+        if j == 0 and pf > 0:                  # ghost of the old value + coral fill as gold falls
+            gw = BW * g0 / mx
+            gh = Image.new("RGBA", (int(gw * k), int(70 * k)), (0, 0, 0, 0))
+            gd = ImageDraw.Draw(gh)
+            for xx in range(0, int(gw * k), int(22 * k)):
+                gd.line([(xx, 2), (min(xx + 11 * k, gw * k - 2), 2)], fill=RED + (200,), width=max(1, int(3 * k)))
+                gd.line([(xx, 70 * k - 3), (min(xx + 11 * k, gw * k - 2), 70 * k - 3)], fill=RED + (200,), width=max(1, int(3 * k)))
+            gd.line([(gw * k - 2, 0), (gw * k - 2, 70 * k)], fill=RED + (200,), width=max(1, int(3 * k)))
+            K.put(img, gh, lx + gw / 2, yy, 1 / k, min(1, pf * 2))
+            c1 = tuple(int(lerp(a, b, pf)) for a, b in zip(col(c1), (242, 86, 63)))
+            c2 = tuple(int(lerp(a, b, pf)) for a, b in zip(col(c2), (184, 48, 31)))
+        else:
+            c1, c2 = col(c1), col(c2)
+        ww = max(8, BW * val / mx * p)
+        bar = _grad_rounded(ww * k, 70 * k, 20 * k, _shade(c1, 1.08), c2)
+        bar = K.shadow(bar, int(14 * k), (int(4 * k), int(8 * k)), 0.30)
+        K.put(img, bar, lx + ww / 2, yy, 1 / k, 1.0)
+        vt = _halo(K.text(f"₹{val * p:.1f} L".replace(".0 L", " L"), "number", 56, _shade(c2, 0.95), track=2), (252, 250, 245), 12, 2.6)
+        K.put(img, vt, min(lx + ww + 20 + vt.width / (2 * k), 1890 - vt.width / (2 * k)), yy, 1, min(1, p * 2))
+    # dial
+    td = cx.R(L.get("dial_at"), 1e9)
+    if t >= td - 0.3:
+        pd = eo5(prog(t, td - 0.3, 0.4))
+        sw = eio(prog(t, td, 0.9))
+        frac = loan / gold * sw
+        r = L.get("dial_r", 230)
+        dial, (dcx, dcy), (la, Rr) = _ltv_dial(r * k, frac, lim, RED, k)
+        DX, DY = X, Y + 280
+        K.put(img, dial, DX - (dcx - dial.width / 2) / k, DY - (dcy - dial.height / 2) / k, 1 / k, pd)
+        over = frac > lim + 0.005
+        vc = RED if over else (10, 122, 90)
+        vt = _halo(K.text(f"{frac * 100:.0f}%", "number", 110, vc, track=2), (252, 250, 245), 14, 2.6)
+        K.put(img, vt, DX, DY - 95, 1, pd)
+        st = _halo(K.text("LOAN ÷ GOLD VALUE", "label", 30, (74, 90, 96), track=4))
+        K.put(img, st, DX, DY + 58, 1, pd)
+        # limit label at the dashed mark
+        ll = _halo(K.text(L.get("limit_label", "RBI LIMIT 75%"), "label", 30, INK, track=3))
+        lxp = DX + (Rr + 60 * k) * math.cos(la) / k
+        lyp = DY + (Rr + 60 * k) * math.sin(la) / k
+        K.put(img, ll, lxp + 40, lyp - 10, 1, pd)
+
+
+T.LAYERS.update(loangauge=layer_loangauge)

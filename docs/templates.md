@@ -104,3 +104,4 @@ Transition `tr: zoom` = punch-through (outgoing shot rushes into the lens, incom
 | splitbar (layer) | x (left), y, w, h, total, in, segs [{value, color, at, dur, label, text, label_side above/below, size}] | one total bar filled part by part (e.g. global crash vs rupee rally) |
 YAML trap: quote anchors that YAML reads as booleans: "on", "off", "yes", "no", "true", "false".
 `pricetag` takes suffix (e.g. " g").
+| loangauge (layer) | x, y, in, gold [from,to] (lakh), loan, max, gold_at, loan_at, dial_at, fall_at, fall_until, limit (0.75), limit_label, bar_w, dial_r | gold-loan LTV panel for light boards: GOLD VALUE + LOAN bars, semicircle dial = loan ÷ gold with dashed RBI limit; when the gold bar shrinks (dashed ghost of old value) the dial crosses the limit and turns coral by itself |
