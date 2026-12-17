@@ -908,3 +908,67 @@ def layer_loangauge(img, L, t, cx):
 
 
 T.LAYERS.update(loangauge=layer_loangauge)
+
+
+# ================================================================== FUEL PUMP PRICE DISPLAY (petrol part)
+def layer_pumpdisplay(img, L, t, cx):
+    """fuel-pump LED price panel: teal header, dark LED window with unlit '888.88' ghost digits and glowing
+    rolling price, unit tag, footer line; optional 'stuck' chip that slams in under it.
+    x, y (centre), w (620), in, at, until, value [from,to], decimals (2), title, unit, footer,
+    led (#FFB03A), stuck {text, at, color}"""
+    tin = cx.R(L.get("in"), cx.t0 + 0.15)
+    pin = eo5(prog(t, tin, 0.5))
+    if pin <= 0:
+        return
+    k = 1.0  # build in layout px; K.put scales to output
+    X, Y, Wd = L.get("x", 1380), L.get("y", 420), L.get("w", 620)
+    d = L.get("decimals", 2)
+    v0, v1 = L.get("value", [0, 0])
+    ta = cx.R(L.get("at"), tin + 0.3)
+    v = K.roll(t, ta, cx.R(L.get("until"), ta + 1.0), v0, v1, d) if t >= ta else v0
+    led = col(L.get("led", "#FFB03A"))
+    fnt = "led" if "led" in K.EXTRA_FONTS else "number"
+    nd = len(f"{v1:.{d}f}")
+    fs = L.get("size", 132)
+    ghost = K.text("8" * (nd - d - 1) + "." + "8" * d, fnt, fs, (60, 34, 10))
+    s = f"{v:.{d}f}".rjust(nd)
+    num = K.glow(K.text(s, fnt, fs, led), 16, led, 1.6)
+    Hh, Hw = 74, 230
+    Hl = 190
+    Ht = Hh + Hl + 96
+    W_ = int(Wd * k)
+    panel = _grad_rounded(W_, int(Ht * k), int(26 * k), (34, 52, 56), (14, 22, 25))
+    hdr = _grad_rounded(W_ - int(20 * k), int(Hh * k), int(18 * k), (20, 140, 132), (8, 92, 90))
+    ht = _drop(K.text(L.get("title", "PETROL"), "label", 46, (255, 255, 255), track=6), 4, 2, 0.35)
+    hdr.alpha_composite(ht, ((hdr.width - ht.width) // 2, (hdr.height - ht.height) // 2))
+    panel.alpha_composite(hdr, (int(10 * k), int(10 * k)))
+    win = _rounded(W_ - int(40 * k), int(Hl * k), int(14 * k), (6, 10, 10, 255), (90, 110, 110, 120), max(1, int(2 * k)))
+    gx = (win.width - ghost.width) // 2
+    gy = (win.height - ghost.height) // 2
+    win.alpha_composite(ghost, (gx, gy))
+    win.alpha_composite(num, (gx - (num.width - ghost.width) // 2, gy - (num.height - ghost.height) // 2))
+    # glass sheen
+    sh = Image.new("RGBA", win.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sh).polygon([(0, 0), (int(win.width * 0.45), 0), (int(win.width * 0.3), win.height), (0, win.height)], fill=(255, 255, 255, 14))
+    win.alpha_composite(sh)
+    panel.alpha_composite(win, (int(20 * k), int((Hh + 22) * k)))
+    if L.get("footer"):
+        ft = K.text(L["footer"], "label", 30, (190, 210, 206), track=4)
+        panel.alpha_composite(ft, ((W_ - ft.width) // 2, int((Hh + Hl + 32) * k) + (int(52 * k) - ft.height) // 2))
+    panel = K.shadow(panel, int(24 * k), (0, int(16 * k)), 0.5)
+    K.put(img, panel, X, Y + 50 * (1 - pin), 1, pin)
+    st = L.get("stuck")
+    if st:
+        ts = cx.R(st.get("at"))
+        if t >= ts:
+            p = max(0.01, spring(t, ts, 10, 14))
+            c = col(st.get("color", "loss"))
+            tx = _drop(K.text(st.get("text", "UNCHANGED"), "number", 64, (255, 255, 255), track=4), 5, 3, 0.35)
+            chip = _grad_rounded(tx.width + 60, tx.height - 4, 22, _shade(c, 1.1), _shade(c, 0.8))
+            chip.alpha_composite(tx, (30, -2))
+            K.put(img, K.shadow(chip, 14, (0, 10), 0.35), X, Y + Ht / 2 + 70, min(1.0, p), min(1.0, p), rot=-3)
+            if ts not in cx.hits:
+                cx.hits.append(ts)
+
+
+T.LAYERS.update(pumpdisplay=layer_pumpdisplay)
